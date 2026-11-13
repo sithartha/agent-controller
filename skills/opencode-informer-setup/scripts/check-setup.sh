@@ -8,6 +8,8 @@ BRIDGE_URL="${1:-http://127.0.0.1:38963}"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 PLUGIN_DIR="$CONFIG_DIR/open-island-mobile-plugin"
 LOADER="$CONFIG_DIR/plugins/open-island-mobile.js"
+CONTRACT="$PLUGIN_DIR/contract/contract.json"
+REPAIR_NEEDED=0
 
 status_line() {
   printf '%-22s %s\n' "$1" "$2"
@@ -25,6 +27,12 @@ fi
 if [[ -f "$PLUGIN_DIR/package.json" ]]; then
   VERSION="$(node -p "require('$PLUGIN_DIR/package.json').version" 2>/dev/null || echo unknown)"
   status_line "Plugin version" "$VERSION"
+  if [[ -f "$CONTRACT" ]]; then
+    status_line "Plugin contract" "present"
+  else
+    status_line "Plugin contract" "missing (incomplete install)"
+    REPAIR_NEEDED=1
+  fi
 else
   status_line "Plugin version" "not installed"
 fi
@@ -52,6 +60,16 @@ if nc -z 127.0.0.1 38964 >/dev/null 2>&1; then
   status_line "Helper port" "38964 open"
 else
   status_line "Helper port" "38964 closed"
+fi
+
+if [[ "$REPAIR_NEEDED" -eq 1 ]]; then
+  echo ""
+  echo "Repair needed: the installed plugin package has no bundled contract, so it"
+  echo "cannot load. Reinstall the current plugin zip in place (pairing is preserved):"
+  echo ""
+  echo "  scripts/install-plugin.sh --app-version <app-version> --plugin-version <fixed-version> --repair"
+  echo ""
+  echo "Then restart OpenCode. Do not copy a contract file by hand."
 fi
 
 echo ""

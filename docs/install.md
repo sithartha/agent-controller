@@ -40,6 +40,25 @@ EOF
 Restart OpenCode. The bridge should answer on `127.0.0.1:38963`; the plugin keeps working
 normally if the helper is absent, so a missing helper is not an error at this step.
 
+### Upgrading or repairing an existing plugin install
+
+Plugin versions `0.1.0` and `0.1.1` were packaged without the wire contract and fail to
+load with an `ENOENT ... contract.json` error. Repair the existing install in place — do
+not reinstall the app or helper, and do not copy a contract file by hand:
+
+```bash
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+APP_VERSION=<app-version>
+PLUGIN_VERSION=<plugin-version>
+curl -fL --proto '=https' --tlsv1.2 -o /tmp/open-island-mobile-plugin.zip \
+  "https://github.com/sithartha/opencode-informer/releases/download/app-v${APP_VERSION}/open-island-mobile-plugin-${PLUGIN_VERSION}.zip"
+unzip -o /tmp/open-island-mobile-plugin.zip -d "$CONFIG_DIR/open-island-mobile-plugin"
+```
+
+The loader stays where it is and pairing tokens live outside the plugin directory, so the
+phone reconnects without a new approval. Restart OpenCode afterwards; the bridge should
+answer on `127.0.0.1:38963` again.
+
 ## 2. Install the helper for your computer
 
 The helper advertises Bluetooth, hands the phone the bridge address, and asks you to
@@ -130,7 +149,7 @@ sessions.
 |---|---|
 | App finds no Mac | Same Wi-Fi? Bluetooth on? Helper running and showing a rendezvous address? |
 | Pairing prompt never appears | Open the helper menu (macOS) or the approval page at `http://127.0.0.1:38964/` (Linux/Windows) |
-| App connects but shows nothing | Plugin not loaded — restart OpenCode and check `~/.config/opencode/plugins/open-island-mobile.js` points at an existing file |
+| App connects but shows nothing | Plugin not loaded — restart OpenCode and check `~/.config/opencode/plugins/open-island-mobile.js` points at an existing file. If the plugin directory has no `contract/contract.json`, repair the install with the steps in section 1 |
 | No notifications when locked | Allow notifications for the app; keep the helper running. iOS force-quit stops BLE wake until the app is reopened |
 | Live Activity stays stale | Expected between wakes; it refreshes on the next BLE wake or app foreground |
 | Helper cannot advertise | Many desktop adapters lack LE advertising. It falls back to LAN-only; background wake is unavailable |

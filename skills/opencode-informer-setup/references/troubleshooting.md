@@ -31,9 +31,33 @@ Work top to bottom: bridge → helper → app → pairing → notifications.
 - The plugin is not loaded. Confirm the loader exists:
   `~/.config/opencode/plugins/open-island-mobile.js`, and that it points at
   `~/.config/opencode/open-island-mobile-plugin/open-island-mobile.js`.
+- Confirm the package is complete: `~/.config/opencode/open-island-mobile-plugin/contract/contract.json`
+  exists. If it does not, the plugin cannot load — use the missing-contract repair below.
 - Restart OpenCode after installing or updating the plugin.
 - Check that plugin and helper versions match the compatibility row for the app version.
 - The bridge runs inside OpenCode; closing OpenCode stops it.
+
+## Plugin fails to load with a missing contract
+
+The OpenCode error looks like `ENOENT ... open-island-mobile-plugin/src/contract.js` or
+names `~/.config/opencode/contract/contract.json`. The installed package is incomplete;
+plugin versions `0.1.0` and `0.1.1` shipped without their bundled contract.
+
+1. Confirm `~/.config/opencode/open-island-mobile-plugin/contract/contract.json` is
+   missing.
+2. Repair in place from the current release (do not reinstall the app or helper, and do
+   not copy a contract file by hand):
+
+   ```bash
+   scripts/install-plugin.sh --app-version <app-version> --plugin-version <fixed-version> --repair
+   ```
+
+   The repair verifies the new archive before replacing anything and keeps pairing, so
+   the phone reconnects without a new approval.
+3. Restart OpenCode and run `scripts/check-setup.sh`: `Plugin contract` must read
+   `present` and the bridge must answer.
+4. If the repair refuses because the archive is incomplete, report the release asset as
+   broken instead of improvising a manual fix.
 
 ## Pairing was revoked
 

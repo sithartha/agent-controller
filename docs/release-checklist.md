@@ -7,7 +7,14 @@ At https://appstoreconnect.apple.com → **My Apps** → **OpenCode Informer**.
 Do this after the version bump and before the App Store steps, so the newest build is
 downloadable while review is pending. Full commands: `docs/release-ipa.md`.
 
-- Build the unsigned IPA and the plugin zip: `./scripts/release-ipa.sh`.
+- Build the unsigned IPA and the plugin zip: `./scripts/release-ipa.sh`. The plugin
+  packaging step must pass its self-containment check; do not publish if it fails.
+- Confirm the plugin zip contains `contract/contract.json`
+  (`unzip -l dist/plugin/open-island-mobile-plugin-<version>.zip`) and that
+  `docs/compatibility.md` names that plugin version for the app row.
+- Exercise the repair path from a clean `XDG_CONFIG_HOME` with a pre-fix install: the
+  documented `unzip -o` steps must make the bridge answer again and keep the existing
+  pairing token.
 - Add the compatibility row for this version to `docs/compatibility.md` (app/build,
   plugin, both helpers, minimum iOS, verification status).
 - Create the GitHub release `app-v<version>` **marked latest** with:

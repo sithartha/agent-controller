@@ -38,6 +38,9 @@ released independently and not every combination works.
 3. Check what already exists:
    - plugin loader: `~/.config/opencode/plugins/open-island-mobile.js`
    - plugin files: `~/.config/opencode/open-island-mobile-plugin/`
+   - plugin contract: `~/.config/opencode/open-island-mobile-plugin/contract/contract.json`
+     — if the plugin directory exists but this file does not, the installation is
+     incomplete and cannot load
    - macOS helper: `/Applications/OpenCode Informer.app`
    - Linux/Windows helper: the binary the user downloaded earlier
 4. Report the findings and ask whether to upgrade existing parts or leave them alone.
@@ -49,20 +52,37 @@ released independently and not every combination works.
    `https://raw.githubusercontent.com/sithartha/opencode-informer/main/docs/compatibility.md`.
 2. Find the row for the user's app version and take the plugin and helper versions from
    that row. Do not assume the newest helper is correct.
-3. If the app version has no row, say so and ask before installing an undocumented
+3. Plugin versions `0.1.0` and `0.1.1` are known incomplete: their package has no bundled
+   contract and fails to load. Never install them. If the row still names one, say it is
+   known broken and use the newest fixed plugin version instead — ask before installing an
+   undocumented combination.
+4. If the app version has no row, say so and ask before installing an undocumented
    combination.
 
 ## Phase 2 — Install the plugin
 
-Run the bundled script, passing the versions from Phase 1:
+If Phase 0 found an existing plugin package without `contract/contract.json`, repair it in
+place instead of reinstalling the other components:
+
+```bash
+scripts/install-plugin.sh --app-version <app-version> --plugin-version <fixed-version> --repair
+```
+
+The script unpacks into a staging directory, verifies the entry and bundled contract, and
+only then swaps it into place. The loader and pairing tokens are preserved, so the phone
+does not need to pair again. If the download is incomplete, it leaves the existing
+installation untouched.
+
+For a fresh install, run:
 
 ```bash
 scripts/install-plugin.sh --app-version <app-version> --plugin-version <plugin-version>
 ```
 
 It downloads `open-island-mobile-plugin-<plugin-version>.zip` from release
-`app-v<app-version>`, optionally verifies it against the release's `SHA256SUMS`, unpacks
-it to `~/.config/opencode/open-island-mobile-plugin/`, and writes the loader
+`app-v<app-version>`, optionally verifies it against the release's `SHA256SUMS`, verifies
+that the archive contains both the entry and `contract/contract.json`, and only then
+replaces `~/.config/opencode/open-island-mobile-plugin/` and writes the loader
 `~/.config/opencode/plugins/open-island-mobile.js`:
 
 ```js

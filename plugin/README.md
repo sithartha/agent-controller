@@ -19,6 +19,35 @@ phone path is fail-open (if it breaks, agents behave exactly as before).
 A process-global singleton guard ensures only one server binds even when OpenCode
 loads the plugin per location/instance.
 
+## Package layout
+
+The release zip is self-contained:
+
+```
+open-island-mobile.js     entry
+src/                      bridge modules
+contract/contract.json    wire contract bundled at packaging time
+```
+
+`src/contract.js` reads the bundled `contract/contract.json` first and falls back to the
+repository's `contract/contract.json` when the plugin runs from a checkout. If neither can
+be read, activation fails with a message that names the paths tried and says to reinstall
+the current plugin zip.
+
+## Repairing an existing install
+
+Plugin versions `0.1.0` and `0.1.1` shipped without the bundled contract and fail to load
+with an `ENOENT ... contract.json` error. Replace the plugin files in place; the loader and
+pairing tokens are outside the package and survive:
+
+```bash
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+unzip -o open-island-mobile-plugin-<version>.zip -d "$CONFIG_DIR/open-island-mobile-plugin"
+```
+
+Restart OpenCode afterwards. The setup skill's
+`scripts/install-plugin.sh --repair` does the same with a staged, verified swap.
+
 ## HTTP API
 
 All endpoints except `/pair` require `Authorization: Bearer <token>`.
@@ -55,7 +84,8 @@ cannot be read or written.
 `tool.output` carries the last few lines of a running shell command, re-sent
 whenever the tail of its output file changes.
 
-Payload shapes are defined in `../contract/contract.json` (a copy of the fixtures).
+Payload shapes are defined in `contract/contract.json` (the packaged copy of the shared
+contract; a repository checkout reads `../contract/contract.json`).
 
 `/events` is live-only and does not replay history; clients fetch `/state` on connect
 and then follow the stream.
