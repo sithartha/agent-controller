@@ -54,10 +54,6 @@ jobs:
             target: windows-x86_64
             binary: agent-controller-helper.exe
             asset: agent-controller-helper-windows-x86_64.exe
-          - os: macos-latest
-            target: macos-aarch64
-            binary: agent-controller-helper
-            asset: agent-controller-helper-macos-aarch64
     defaults:
       run:
         working-directory: helper

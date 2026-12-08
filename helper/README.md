@@ -102,7 +102,9 @@ Other notes:
 ## Build and release
 
 Prebuilt binaries are produced by the CI matrix in
-[`.github/workflows/helper.yml`](../.github/workflows/helper.yml) (Linux, Windows,
-macOS): each job builds `--release` and runs `--selftest`, then uploads a downloadable
-artifact. Attach those artifacts to a Release manually — releases are kept local, and
+[`.github/workflows/helper.yml`](../.github/workflows/helper.yml) (Linux and Windows):
+each job builds `--release` and runs `--selftest`, then uploads a downloadable
+artifact. The macOS binary is built locally with `cargo build --release`; macOS users
+normally install the signed menu-bar app from `../mac-helper` instead. Attach the
+artifacts to a Release manually — releases are kept local, and
 the helper needs no secrets.
