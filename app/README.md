@@ -1,4 +1,4 @@
-# OpenCode Informer
+# Agent Controller
 
 Expo + React Native client (iOS first, Android where feasible) for the OpenCode
 mobile bridge. It discovers and pairs with the Mac helper over BLE, receives agent
@@ -53,7 +53,7 @@ The first `prebuild` already generated `ios/` and `android/`. If you change
 Verify the iOS keys with:
 
 ```bash
-plutil -p ios/OpenCodeInformer/Info.plist | grep -iE "Bluetooth|LocalNetwork|BackgroundModes|AppTransport"
+plutil -p ios/AgentController/Info.plist | grep -iE "Bluetooth|LocalNetwork|BackgroundModes|AppTransport"
 ```
 
 ## Lock Screen activity (Live Activity)
@@ -139,7 +139,7 @@ to make the app skip BLE and connect straight over HTTP, and build a Release app
 the bundle:
 ```bash
 cd ios && EXPO_PUBLIC_DEV_HOST=127.0.0.1:38963 xcodebuild \
-  -workspace OpenCodeInformer.xcworkspace -scheme OpenCodeInformer -configuration Release \
+  -workspace AgentController.xcworkspace -scheme AgentController -configuration Release \
   -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17' \
   -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
 ```

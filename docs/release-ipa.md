@@ -30,7 +30,7 @@ Activity extension is embedded, and refuses a signed archive. It then packages t
 plugin and writes:
 
 ```
-dist/ipa/OpenCodeInformer-<version>-unsigned.ipa
+dist/ipa/AgentController-<version>-unsigned.ipa
 dist/ipa/open-island-mobile-plugin-<plugin-version>.zip
 dist/ipa/SHA256SUMS
 dist/ipa/RELEASE_NOTES.md
@@ -41,7 +41,7 @@ the version check still runs and will fail if the generated project is stale.
 
 If `xcodebuild archive` cannot embed the Live Activity extension, the script stops and
 points to `dist/ipa/xcodebuild-archive.log`. Fallback: `xcodebuild build -sdk iphoneos`
-with the same signing flags and assemble `Payload/OpenCodeInformer.app` by hand — the
+with the same signing flags and assemble `Payload/AgentController.app` by hand — the
 result must keep `PlugIns/LiveActivity.appex` and stay unsigned.
 
 ## 3. Release body template
@@ -62,10 +62,10 @@ APP_VERSION=0.1.2
 PLUGIN_VERSION=0.1.0
 
 gh release create "app-v$APP_VERSION" \
-  "dist/ipa/OpenCodeInformer-$APP_VERSION-unsigned.ipa" \
+  "dist/ipa/AgentController-$APP_VERSION-unsigned.ipa" \
   "dist/ipa/open-island-mobile-plugin-$PLUGIN_VERSION.zip" \
   "dist/ipa/SHA256SUMS" \
-  --title "OpenCode Informer $APP_VERSION" \
+  --title "Agent Controller $APP_VERSION" \
   --notes-file dist/ipa/RELEASE_NOTES.md \
   --latest
 ```
@@ -73,14 +73,14 @@ gh release create "app-v$APP_VERSION" \
 Helper releases must not take the Latest badge:
 
 ```bash
-gh release create helper-vX.Y.Z mac-helper/dist/OpenCodeInformerHelper-X.Y.Z.dmg \
-  --title "OpenCode Informer Helper X.Y.Z (macOS)" --notes-file NOTES.md --latest=false
+gh release create helper-vX.Y.Z mac-helper/dist/AgentControllerHelper-X.Y.Z.dmg \
+  --title "Agent Controller Helper X.Y.Z (macOS)" --notes-file NOTES.md --latest=false
 
 gh release create helper-crossplatform-vX.Y.Z \
-  opencode-informer-helper-linux-x86_64 \
-  opencode-informer-helper-windows-x86_64.exe \
-  opencode-informer-helper-macos-aarch64 \
-  --title "OpenCode Informer Helper X.Y.Z (Linux / Windows)" --notes-file NOTES.md --latest=false
+  agent-controller-helper-linux-x86_64 \
+  agent-controller-helper-windows-x86_64.exe \
+  agent-controller-helper-macos-aarch64 \
+  --title "Agent Controller Helper X.Y.Z (Linux / Windows)" --notes-file NOTES.md --latest=false
 ```
 
 ## 5. Verify
@@ -96,7 +96,7 @@ shasum -a 256 -c SHA256SUMS
 ```
 
 Expected: `latest=true`, three assets, and every checksum `OK`. Then open the
-[latest release](https://github.com/sithartha/opencode-informer/releases/latest) and
+[latest release](https://github.com/sithartha/agent-controller/releases/latest) and
 confirm the install links in `docs/install.md` resolve.
 
 ## 6. Sideload check

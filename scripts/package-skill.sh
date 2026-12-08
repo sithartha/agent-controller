@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Validate and package the OpenCode Informer setup skill for the Agensi marketplace.
+# Validate and package the Agent Controller setup skill for the Agensi marketplace.
 #
 # Usage:
-#   package-skill.sh [--skill-dir skills/opencode-informer-setup]
+#   package-skill.sh [--skill-dir skills/agent-controller-setup]
 #
 # Output:
-#   dist/agensi/opencode-informer-setup.zip
-#   dist/agensi/opencode-informer-setup.zip.sha256
+#   dist/agensi/agent-controller-setup.zip
+#   dist/agensi/agent-controller-setup.zip.sha256
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SKILL_DIR="$ROOT/skills/opencode-informer-setup"
+SKILL_DIR="$ROOT/skills/agent-controller-setup"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

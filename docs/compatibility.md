@@ -5,7 +5,8 @@ version; the newest row is the current recommendation.
 
 | App / IPA | Build | Min iOS | Plugin | macOS helper | Cross-platform helper | Verified | Notes |
 |---|---|---|---|---|---|---|---|
-| 0.1.4 | 26 | 16.4 | 0.1.2 | 0.4.4 | 0.2.2 | yes | Current release. Shows the last five lines of the running shell command live, and keeps five activity messages instead of three. Exercised on a physical iPhone with a local Release build: live shell output, pairing, live activity, and one approval round trip. |
+| 1.0.2 | 28 | 16.4 | 0.1.2 | 0.4.5 | 0.2.3 | no | Renamed to Agent Controller after an App Store trademark complaint; new icon and mark, same bundle ID and data. Not yet exercised end to end on a physical phone. |
+| 0.1.4 | 26 | 16.4 | 0.1.2 | 0.4.4 | 0.2.2 | yes | Shows the last five lines of the running shell command live, and keeps five activity messages instead of three. Exercised on a physical iPhone with a local Release build: live shell output, pairing, live activity, and one approval round trip. |
 | 0.1.3 | 24 | 16.4 | 0.1.2 | 0.4.4 | 0.2.2 | yes | Published IPA sideloaded on a physical iPhone and exercised end to end — pairing, live activity, and one approval round trip. Adds per-skin avatar silhouettes (hexagon, square, squircle, circle). |
 | 0.1.2 | 23 | 16.4 | 0.1.2 | 0.4.4 | 0.2.2 | partial | Built and launched locally; the published IPA has not yet been sideloaded end to end. |
 | 0.1.1 | unknown (EAS-managed) | 16.4 | 0.1.2 | 0.4.3 | 0.2.0 | no | App Store release. Not re-tested against this install path. |
@@ -44,4 +45,4 @@ guess.
 
 The compatibility table is updated in the same commit as every app release. The
 install steps are in [Install](./install.md); the direct-download channel is described
-there and on the [latest app release](https://github.com/sithartha/opencode-informer/releases/latest).
+there and on the [latest app release](https://github.com/sithartha/agent-controller/releases/latest).

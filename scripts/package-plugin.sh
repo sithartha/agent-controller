@@ -57,8 +57,9 @@ find "$STAGE" -name '.DS_Store' -delete
 (cd "$STAGE" && zip -q -r -X "$ZIP" .)
 
 # The archive must contain the files the plugin needs to start.
+ENTRIES="$(unzip -Z1 "$ZIP")"
 for file in open-island-mobile.js src/contract.js contract/contract.json; do
-  if ! unzip -Z1 "$ZIP" | grep -qx "$file"; then
+  if ! grep -qx "$file" <<<"$ENTRIES"; then
     echo "error: $ZIP is missing $file" >&2
     exit 1
   fi

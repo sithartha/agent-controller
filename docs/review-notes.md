@@ -1,11 +1,11 @@
-# Notes for Reviewers — OpenCode Informer
+# Notes for Reviewers — Agent Controller
 
 Paste this into App Store Connect → your app → App Review Information → **Notes**
 (and keep the contact info accurate).
 
 ## What the app does
 
-OpenCode Informer is a companion app for **OpenCode**, an open-source coding-agent CLI
+Agent Controller is a companion app for **OpenCode**, an open-source coding-agent CLI
 that developers run on their own Mac. The phone mirrors the agent sessions running in
 OpenCode on the Mac, shows each session's status and activity, lets the user
 approve/deny permission requests and answer questions, and start/stop/close agent
@@ -45,7 +45,7 @@ The app does **not** use the camera, microphone, location, contacts, photos, or 
 The app collects no personal data and sends nothing to the developer or to any third party.
 The pairing token is stored in the device Keychain; a user-editable device name and app
 settings are stored locally. See the privacy policy:
-**https://sithartha.github.io/opencode-informer/privacy-policy.html**.
+**https://sithartha.github.io/agent-controller/privacy-policy.html**.
 
 ## Contact
 

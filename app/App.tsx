@@ -28,7 +28,7 @@ import { haptics } from "./src/haptics"
 import { DURATION, EASE } from "./src/motion"
 
 const APP_DESCRIPTION =
-  "OpenCode Informer mirrors your OpenCode agents to this phone: watch their activity, get notified when one needs you, and approve or answer right from the Lock Screen — over your local WiFi and Bluetooth, with no server."
+  "Agent Controller mirrors your coding agents from your Mac to this phone: watch their activity, get notified when one needs you, and approve or answer right from the Lock Screen — over your own WiFi and Bluetooth, with no server."
 
 // Humorous copy for the optional tips — the point is that a tip unlocks nothing.
 const TIP_COPY = [
@@ -39,8 +39,8 @@ const TIP_COPY = [
 
 // Three cards fully + half of the next card in the bordered theme list.
 const THEME_GAP = 4
-const SETUP_URL = "https://github.com/sithartha/opencode-informer#readme"
-const PRIVACY_URL = "https://github.com/sithartha/opencode-informer/blob/main/docs/privacy-policy.md"
+const SETUP_URL = "https://github.com/sithartha/agent-controller#readme"
+const PRIVACY_URL = "https://github.com/sithartha/agent-controller/blob/main/docs/privacy-policy.md"
 
 
 function MeasuredCard({
@@ -420,7 +420,7 @@ function AppScreen() {
         <View style={styles.headerRow}>
           <View style={styles.brandRow}>
             <ThemeMark theme={theme} />
-            <Text style={styles.title}>OI</Text>
+            <Text style={styles.title}>AC</Text>
           </View>
           <PressableScale onPress={() => setShowSettings(true)} accessibilityLabel="Settings">
             <Text style={styles.settingsLink}>Settings</Text>
@@ -462,7 +462,7 @@ function AppScreen() {
           <View style={styles.connectBlock}>
             <View style={styles.setupCard}>
               <Text style={styles.setupTitle}>Connect this phone to your Mac</Text>
-              <Text style={styles.setupStep}>1. Install and run the OpenCode informer helper on your Mac.</Text>
+              <Text style={styles.setupStep}>1. Install and run the Agent Controller helper on your Mac.</Text>
               <Text style={styles.setupStep}>2. Keep this phone and the Mac on the same network.</Text>
               <Text style={styles.setupStep}>3. Connect below; a short pairing code finishes setup.</Text>
               <Text style={styles.link} accessibilityRole="link" onPress={() => void Linking.openURL(SETUP_URL)}>Open the setup guide</Text>
@@ -511,7 +511,7 @@ function AppScreen() {
         {sessions.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.empty}>No active sessions</Text>
-            <Text style={styles.emptyHint}>{paired ? "Start an OpenCode agent on your Mac, or try the demo." : "Connect to your Mac to see its OpenCode agents."}</Text>
+            <Text style={styles.emptyHint}>{paired ? "Start an agent on your Mac, or try the demo." : "Connect to your Mac to see its agents."}</Text>
             <View style={styles.demoActions}>
               {paired ? (
                 <GradientButton label={starting ? "Starting…" : CTA.start} onPress={() => void beginStart()} styles={styles} colors={theme.accentGradient} />
@@ -866,7 +866,7 @@ function AppScreen() {
         title={confirmAction?.kind === "close" ? "Close this session?" : "Stop this session?"}
         message={
           confirmAction?.kind === "close"
-            ? "The OpenCode session will be closed and its card removed."
+            ? "The session will be closed and its card removed."
             : "The current turn will be stopped. You can then send a new prompt."
         }
         confirmLabel={confirmAction?.kind === "close" ? "Close" : "Stop"}

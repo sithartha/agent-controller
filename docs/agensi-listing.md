@@ -1,30 +1,30 @@
-# Agensi listing — OpenCode Informer Setup
+# Agensi listing — Agent Controller Setup
 
-Marketplace copy and submission runbook for `skills/opencode-informer-setup/`.
+Marketplace copy and submission runbook for `skills/agent-controller-setup/`.
 Agensi pricing: free listing, no payout setup required.
 
-- Package: `dist/agensi/opencode-informer-setup.zip` (`./scripts/package-skill.sh`)
-- Repository: <https://github.com/sithartha/opencode-informer>
-- Latest app release: <https://github.com/sithartha/opencode-informer/releases/latest>
+- Package: `dist/agensi/agent-controller-setup.zip` (`./scripts/package-skill.sh`)
+- Repository: <https://github.com/sithartha/agent-controller>
+- Latest app release: <https://github.com/sithartha/agent-controller/releases/latest>
 
 ## Listing fields
 
 **Title**
 
 ```
-OpenCode Informer Setup
+Agent Controller Setup
 ```
 
 **Short description (≤160 characters)**
 
 ```
-Installs and pairs OpenCode Informer: the iPhone app, the OpenCode plugin, and the macOS/Linux/Windows helper, with version checks and no server.
+Installs and pairs Agent Controller: the iPhone app, the OpenCode plugin, and the macOS/Linux/Windows helper, with version checks and no server.
 ```
 
 **Long description**
 
 ```
-OpenCode Informer mirrors your OpenCode coding agents to an iPhone over your own Wi-Fi and Bluetooth — no account, no cloud, no server. This skill takes an agent from "nothing installed" to "the phone shows live agent activity".
+Agent Controller mirrors your coding agents to an iPhone over your own Wi-Fi and Bluetooth — no account, no cloud, no server. This skill takes an agent from "nothing installed" to "the phone shows live agent activity".
 
 What it does:
 • Detects the host OS and any existing installation
@@ -53,15 +53,15 @@ Safety:
 • Documents the known limits: 7-day signature expiry for a free Apple ID, unsigned Linux/Windows helper binaries, and LAN-only fallback
 
 Links:
-• Repository: https://github.com/sithartha/opencode-informer
-• Latest app release (direct IPA): https://github.com/sithartha/opencode-informer/releases/latest
+• Repository: https://github.com/sithartha/agent-controller
+• Latest app release (direct IPA): https://github.com/sithartha/agent-controller/releases/latest
 
 Full setup and troubleshooting documents ship inside the skill.
 ```
 
 **Category:** Mobile Development
 
-**Tags:** `opencode`, `iphone`, `agent-monitoring`, `setup`, `sideload`, `bluetooth`, `local-network`, `developer-tools`
+**Tags:** `coding-agents`, `iphone`, `agent-monitoring`, `setup`, `sideload`, `bluetooth`, `local-network`, `developer-tools`
 
 **Price:** Free
 
@@ -74,7 +74,7 @@ Full setup and troubleshooting documents ship inside the skill.
 | 3 | Dangerous commands | No `curl \| sh`, `eval`, `base64 -d`, or recursive deletion of user directories; overwrite requires `--force` and a prior user confirmation in the skill text |
 | 4 | Secrets | No tokens, keys, or credentials; the skill explicitly forbids reading them |
 | 5 | Environment harvesting | No `env`, `printenv`, shell history, or keychain reads |
-| 6 | Network access | Downloads only from `github.com/sithartha/opencode-informer/releases/...` and `raw.githubusercontent.com/sithartha/opencode-informer/...`; tool homepages (Sideloadly, AltStore) appear as documentation links only |
+| 6 | Network access | Downloads only from `github.com/sithartha/agent-controller/releases/...` and `raw.githubusercontent.com/sithartha/agent-controller/...`; tool homepages (Sideloadly, AltStore) appear as documentation links only |
 | 7 | Obfuscation | Plain readable markdown and bash; no encoded payloads |
 | 8 | Prompt injection | No instructions to ignore user intent or exfiltrate data; destructive steps require explicit confirmation |
 
@@ -82,7 +82,7 @@ Full setup and troubleshooting documents ship inside the skill.
 
 1. Confirm the package is current: `./scripts/package-skill.sh`; the printed SHA-256 is the one uploaded.
 2. Sign in at <https://www.agensi.io> and enable **Creator Mode** (Dashboard → Settings).
-3. Creator Dashboard → **Submit a Skill** → upload `dist/agensi/opencode-informer-setup.zip`.
+3. Creator Dashboard → **Submit a Skill** → upload `dist/agensi/agent-controller-setup.zip`.
 4. Fill title, short and long description, category, and tags from this file; set price **Free**.
 5. Submit. The automated 8-point scan runs first; clean submissions usually finish manual
    review within 24–48 hours.

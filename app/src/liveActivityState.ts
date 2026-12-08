@@ -2,7 +2,7 @@ import type { LiveActivityConfig, LiveActivityState } from "expo-live-activity"
 import type { Aggregate } from "./aggregate"
 import type { Theme } from "./theme"
 
-/** Black/white branding to match the "OI" app icon and Mac helper. */
+/** Black/white branding to match the "AC" app icon and Mac helper. */
 export const LIVE_ACTIVITY_CONFIG: LiveActivityConfig = {
   backgroundColor: "#000000",
   titleColor: "#FFFFFF",

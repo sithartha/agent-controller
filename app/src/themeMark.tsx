@@ -1,7 +1,7 @@
 import { Image, Text, View } from "react-native"
 import { LinearGradient } from "expo-linear-gradient"
 import { markTint, type Theme } from "./theme"
-import { MONO_FONT, TERMINAL_MARK, TERMINAL_OI_ART } from "./terminalArt"
+import { MONO_FONT, TERMINAL_MARK, TERMINAL_AC_ART } from "./terminalArt"
 
 // Theme marks. Star Wars emblems are public-domain (Wikimedia); the Evangelion unit
 // art and the Sanrio characters are trademarks of their owners - used here per request.
@@ -55,13 +55,13 @@ export function ThemeMark({ theme, size = 30 }: { theme: Theme; size?: number })
   return <DefaultMark theme={theme} size={size} />
 }
 
-/** The Terminal skin's mark: a prompt glyph in a square frame, or the ASCII "OI" art at hero size. */
+/** The Terminal skin's mark: a prompt glyph in a square frame, or the ASCII "AC" art at hero size. */
 function TerminalMark({ theme, size }: { theme: Theme; size: number }) {
   if (size >= 100) {
     const fontSize = Math.round(size / 7.5)
     return (
       <Text style={{ color: theme.text, fontFamily: MONO_FONT, fontSize, lineHeight: Math.round(fontSize * 1.1), textAlign: "left" }}>
-        {TERMINAL_OI_ART.join("\n")}
+        {TERMINAL_AC_ART.join("\n")}
       </Text>
     )
   }
@@ -82,7 +82,7 @@ function DefaultMark({ theme, size }: { theme: Theme; size: number }) {
       end={{ x: 1, y: 1 }}
       style={{ width: size, height: size, borderRadius: size * 0.3, alignItems: "center", justifyContent: "center" }}
     >
-      <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: size * 0.43, letterSpacing: 0.3 }}>OI</Text>
+      <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: size * 0.43, letterSpacing: 0.3 }}>AC</Text>
     </LinearGradient>
   )
 }

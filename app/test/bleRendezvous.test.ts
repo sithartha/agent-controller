@@ -46,9 +46,11 @@ test("returns null for a missing or malformed value", async () => {
   assert.equal(await readRendezvousFromLink(malformed), null)
 })
 
-test("peripherals advertising the helper service or name are accepted", () => {
+test("peripherals advertising the helper service or either known name are accepted", () => {
   assert.equal(isHelperAdvertisement({ serviceUUIDs: [SERVICE_UUID.toUpperCase()] }), true)
+  assert.equal(isHelperAdvertisement({ serviceUUIDs: [], localName: "AgentController" }), true)
   assert.equal(isHelperAdvertisement({ serviceUUIDs: [], localName: "OpenCodeInformer" }), true)
+  assert.equal(isHelperAdvertisement({ serviceUUIDs: [], name: "agentcontroller" }), true)
 })
 
 test("a clearly different peripheral is skipped", () => {

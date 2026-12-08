@@ -8,7 +8,7 @@ Work top to bottom: bridge → helper → app → pairing → notifications.
 2. Bluetooth is on, on both sides.
 3. The helper is running:
    - macOS: the menu-bar item exists and shows a rendezvous address.
-   - Linux/Windows: `pgrep -fl opencode-informer-helper`.
+   - Linux/Windows: `pgrep -fl agent-controller-helper`.
 4. The bridge answers locally:
 
    ```bash
@@ -21,7 +21,7 @@ Work top to bottom: bridge → helper → app → pairing → notifications.
 
 ## Pairing prompt never appears
 
-- macOS: open the **OpenCode Informer** menu-bar item; the pending request is shown there.
+- macOS: open the **Agent Controller** menu-bar item; the pending request is shown there.
 - Linux/Windows: open `http://127.0.0.1:38964/` or answer `y`/`n` in the helper terminal.
 - If nothing is pending, the phone may not have reached the helper. Retry pairing after
   restarting the app.
@@ -66,7 +66,7 @@ not copy tokens between machines.
 
 ## No notifications when the phone is locked
 
-- Allow notifications for OpenCode Informer in iOS Settings.
+- Allow notifications for Agent Controller in iOS Settings.
 - The Live Activity and BLE wake need the helper running and in range (about 10 m).
 - iOS force-quit stops BLE wake until the app is opened again. This is a platform limit,
   not a setup error.

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines a portable agent skill that installs and configures OpenCode Informer — the phone app, the OpenCode plugin, and the platform helper — and its publication as a free listing on the Agensi skill marketplace.
+Defines a portable agent skill that installs and configures Agent Controller — the phone app, the OpenCode plugin, and the platform helper — and its publication as a free listing on the Agensi skill marketplace.
 
 ## Requirements
 

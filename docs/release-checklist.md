@@ -1,6 +1,6 @@
-# App Store release checklist — OpenCode Informer
+# App Store release checklist — Agent Controller
 
-At https://appstoreconnect.apple.com → **My Apps** → **OpenCode Informer**.
+At https://appstoreconnect.apple.com → **My Apps** → **Agent Controller**.
 
 ## 0. Direct release (IPA, no App Store)
 
@@ -18,7 +18,7 @@ downloadable while review is pending. Full commands: `docs/release-ipa.md`.
 - Add the compatibility row for this version to `docs/compatibility.md` (app/build,
   plugin, both helpers, minimum iOS, verification status).
 - Create the GitHub release `app-v<version>` **marked latest** with:
-  - `OpenCodeInformer-<version>-unsigned.ipa`
+  - `AgentController-<version>-unsigned.ipa`
   - `open-island-mobile-plugin-<plugin-version>.zip`
   - `SHA256SUMS`
 - Verify: release is Latest, `shasum -a 256 -c SHA256SUMS` passes on the downloaded
@@ -28,8 +28,8 @@ downloadable while review is pending. Full commands: `docs/release-ipa.md`.
 
 ## 1. Build
 
-- Left sidebar → **App Store** tab → the version **0.1.4** (create it if missing).
-- **Build** section → **Select a build** → choose the latest **0.1.4 (26)** build (wait if it is still processing).
+- Left sidebar → **App Store** tab → the version **1.0.2** (create it if missing).
+- **Build** section → **Select a build** → choose the latest **1.0.2 (28)** build (wait if it is still processing).
 - If asked about **Export Compliance / encryption**, answer **No** (the app uses only exempt
   encryption; `usesNonExemptEncryption` is already false).
 
@@ -52,8 +52,8 @@ downloadable while review is pending. Full commands: `docs/release-ipa.md`.
 
 ## 3. App information
 
-- **Name:** `OpenCode Informer`
-- **Subtitle:** `Monitor your OpenCode agents`
+- **Name:** `Agent Controller`
+- **Subtitle:** `Monitor your coding agents`
 - **Primary category:** Developer Tools
 - **Secondary category:** Utilities
 - **Content rights:** does not contain third-party content
@@ -69,15 +69,15 @@ downloadable while review is pending. Full commands: `docs/release-ipa.md`.
 - **Data collection:** "No, we do not collect data from this app" → results in **Data Not Collected**.
 - **Tracking:** No.
 
-## 6. Version information (0.1.4)
+## 6. Version information (1.0.2)
 
 - **Description:** paste the "Description" block from `docs/app-store-metadata.md`.
 - **Keywords:** `opencode,agent,coding,developer,terminal,approval,remote,bluetooth,cli,devtool`
 - **Promotional text:** paste from `docs/app-store-metadata.md`.
-- **What's New:** paste the "What's New (0.1.4)" block from `docs/app-store-metadata.md`.
-- **Support URL:** `https://github.com/sithartha/opencode-informer`
-- **Marketing URL:** `https://github.com/sithartha/opencode-informer`
-- **Privacy Policy URL:** `https://sithartha.github.io/opencode-informer/privacy-policy.html`
+- **What's New:** paste the "What's New (1.0.2)" block from `docs/app-store-metadata.md`.
+- **Support URL:** `https://github.com/sithartha/agent-controller`
+- **Marketing URL:** `https://github.com/sithartha/agent-controller`
+- **Privacy Policy URL:** `https://sithartha.github.io/agent-controller/privacy-policy.html`
 - **Copyright:** `© 2026 Anton Budnik`
 
 ## 7. App Review Information
@@ -108,7 +108,7 @@ The macOS helper is the signed menu-bar app in `mac-helper/` (released with
 1. Push to `main` (or run the `helper` workflow manually from the **Actions** tab). The
    matrix builds Linux, Windows, and macOS release binaries and runs the hardware-free
    `--selftest` on each.
-2. Download the `opencode-informer-helper-*` artifacts from the workflow run.
+2. Download the `agent-controller-helper-*` artifacts from the workflow run.
 3. Create a Release and attach the Linux/Windows binaries (releases are kept local; no
    secrets are involved). Note in the release that these binaries are **unsigned**.
 4. Verify locally before publishing: `cd helper && cargo run --release -- --selftest`

@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "OpenCodeInformerHelper",
+    name: "AgentControllerHelper",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "OpenCodeInformerHelper",
-            path: "Sources/OpenCodeInformerHelper",
+            name: "AgentControllerHelper",
+            path: "Sources/AgentControllerHelper",
             linkerSettings: [.linkedFramework("ServiceManagement")]
         )
     ]

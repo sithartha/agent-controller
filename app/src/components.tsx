@@ -69,7 +69,7 @@ export function Hexagon({ size = 30, color, style, children }: { size?: number; 
 export function BrandMark({ theme }: { theme: Theme }) {
   return (
     <LinearGradient colors={theme.accentGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={brand.mark}>
-      <Text style={brand.markText}>OI</Text>
+      <Text style={brand.markText}>AC</Text>
     </LinearGradient>
   )
 }

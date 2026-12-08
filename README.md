@@ -15,7 +15,7 @@ Three pieces, plus a shared contract:
 
 Install it with [the install guide](./docs/install.md). Component versions that work
 together are listed in the [compatibility table](./docs/compatibility.md); the newest
-app build is the [latest release](https://github.com/sithartha/opencode-informer/releases/latest)
+app build is the [latest release](https://github.com/sithartha/agent-controller/releases/latest)
 (direct IPA download, no App Store needed).
 
 If the app is useful to you, you can [leave a tip](https://app.lava.top/1679700259?tabId=donate).

@@ -6,11 +6,11 @@ cd "$(dirname "$0")/.."
 
 swift build -c release
 
-APP="$PWD/dist/OpenCode Informer.app"
+APP="$PWD/dist/Agent Controller.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-cp "$PWD/.build/release/OpenCodeInformerHelper" "$APP/Contents/MacOS/OpenCodeInformerHelper"
+cp "$PWD/.build/release/AgentControllerHelper" "$APP/Contents/MacOS/AgentControllerHelper"
 cp "$PWD/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$PWD/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 

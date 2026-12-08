@@ -1,4 +1,4 @@
-//! Cross-platform companion helper for OpenCode Informer.
+//! Cross-platform companion helper for Agent Controller.
 //!
 //! The helper implements the platform-agnostic side of the contract shared with the
 //! phone app and the plugin bridge:

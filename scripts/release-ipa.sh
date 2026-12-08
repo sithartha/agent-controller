@@ -6,7 +6,7 @@
 #   ./scripts/release-ipa.sh
 #
 # Output:
-#   dist/ipa/OpenCodeInformer-<version>-unsigned.ipa
+#   dist/ipa/AgentController-<version>-unsigned.ipa
 #   dist/ipa/open-island-mobile-plugin-<plugin-version>.zip   (when the plugin packaging script exists)
 #   dist/ipa/SHA256SUMS
 set -euo pipefail
@@ -14,6 +14,9 @@ setopt null_glob
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+echo "==> Brand check"
+./scripts/check-brand.sh
 
 APP_JSON="app/app.json"
 PKG_JSON="app/package.json"
@@ -46,7 +49,7 @@ else
   (cd app && npx expo prebuild -p ios)
 fi
 
-ARCHIVE="$ROOT/app/build/OpenCodeInformer.xcarchive"
+ARCHIVE="$ROOT/app/build/AgentController.xcarchive"
 OUT="$ROOT/dist/ipa"
 rm -rf "$ARCHIVE"
 mkdir -p "$OUT"
@@ -55,8 +58,8 @@ rm -f "$OUT"/*.ipa "$OUT"/*.zip "$OUT/SHA256SUMS"
 echo "==> Archiving (unsigned)"
 set +e
 (cd app/ios && xcodebuild \
-  -workspace OpenCodeInformer.xcworkspace \
-  -scheme OpenCodeInformer \
+  -workspace AgentController.xcworkspace \
+  -scheme AgentController \
   -configuration Release \
   -destination 'generic/platform=iOS' \
   -archivePath "$ARCHIVE" \
@@ -71,7 +74,7 @@ if [[ $STATUS -ne 0 ]]; then
   exit $STATUS
 fi
 
-APP_PATH="$ARCHIVE/Products/Applications/OpenCodeInformer.app"
+APP_PATH="$ARCHIVE/Products/Applications/AgentController.app"
 if [[ ! -d "$APP_PATH" ]]; then
   echo "error: archived app not found at $APP_PATH" >&2
   exit 1
@@ -92,14 +95,14 @@ if codesign -dv "$APP_PATH" >/dev/null 2>&1; then
   exit 1
 fi
 
-IPA="$OUT/OpenCodeInformer-$VERSION-unsigned.ipa"
+IPA="$OUT/AgentController-$VERSION-unsigned.ipa"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/Payload"
 cp -R "$APP_PATH" "$STAGE/Payload/"
 (cd "$STAGE" && ditto -c -k --sequesterRsrc --keepParent Payload "$IPA")
 
-CHECK_FILES=("OpenCodeInformer-$VERSION-unsigned.ipa")
+CHECK_FILES=("AgentController-$VERSION-unsigned.ipa")
 if [[ -x scripts/package-plugin.sh ]]; then
   echo "==> Packaging plugin"
   ./scripts/package-plugin.sh
@@ -117,7 +120,7 @@ if [[ -z "$ROW" ]]; then
   ROW="| $VERSION | $BUILD | _add row_ | _add row_ | _add row_ | _add row_ | no | _add row_ |"
 fi
 {
-  echo "## OpenCode Informer $VERSION (build $BUILD)"
+  echo "## Agent Controller $VERSION (build $BUILD)"
   echo ""
   echo "Direct install without the App Store. Unsigned IPA — re-sign with Sideloadly or"
   echo "AltStore using your own Apple ID."
@@ -132,10 +135,10 @@ fi
   echo ""
   echo "1. Install the plugin \`open-island-mobile-plugin-$PLUGIN_VERSION.zip\` from this release."
   echo "2. Install the helper version from the table above."
-  echo "3. Sideload \`OpenCodeInformer-$VERSION-unsigned.ipa\`."
+  echo "3. Sideload \`AgentController-$VERSION-unsigned.ipa\`."
   echo "4. Pair, then verify live activity and one approval."
   echo ""
-  echo "Full steps: https://github.com/sithartha/opencode-informer/blob/main/docs/install.md"
+  echo "Full steps: https://github.com/sithartha/agent-controller/blob/main/docs/install.md"
   echo ""
   echo "### Support"
   echo ""

@@ -1,7 +1,7 @@
-# OpenCode Informer Helper (cross-platform)
+# Agent Controller Helper (cross-platform)
 
-A small companion process for **OpenCode Informer**. It lets the phone find your
-OpenCode bridge on the local network and be woken when an agent needs attention.
+A small companion process for **Agent Controller**. It lets the phone find your
+local bridge on the local network and be woken when an agent needs attention.
 
 It owns no business logic: it accepts ring signals from the plugin bridge on
 `127.0.0.1:38964`, acts as a Bluetooth Low Energy **peripheral** so the phone can be
@@ -34,7 +34,7 @@ and are shared with the phone app, the plugin bridge, and the macOS helper.
 # from the repository root
 cd helper
 cargo build --release
-./target/release/opencode-informer-helper          # default: ring on 127.0.0.1:38964
+./target/release/agent-controller-helper          # default: ring on 127.0.0.1:38964
 ```
 
 Options:

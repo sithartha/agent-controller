@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download and install the OpenCode Informer plugin from a GitHub release.
+# Download and install the Agent Controller plugin from a GitHub release.
 #
 # Usage:
 #   install-plugin.sh --app-version 0.1.4 --plugin-version 0.1.2 [--force|--repair]
@@ -12,7 +12,7 @@
 #   ${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/open-island-mobile.js
 set -euo pipefail
 
-REPO="sithartha/opencode-informer"
+REPO="sithartha/agent-controller"
 APP_VERSION=""
 PLUGIN_VERSION=""
 FORCE=0

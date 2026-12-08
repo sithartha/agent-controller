@@ -13,7 +13,7 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "OI"
+        item.button?.title = "AC"
         statusItem = item
         rebuildMenu()
 
@@ -76,7 +76,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         alert.messageText = "Pair \(deviceName)?"
         let shownCode = code ?? pairingCode
         alert.informativeText =
-            "This phone wants to control your OpenCode agents over the local network."
+            "This phone wants to control your coding agents over the local network."
             + (shownCode.map { "\n\nPairing code: \($0)" } ?? "")
         alert.addButton(withTitle: "Allow")
         alert.addButton(withTitle: "Deny")

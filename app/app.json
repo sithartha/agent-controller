@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "OpenCode Informer",
+    "name": "Agent Controller",
     "slug": "opencode-informer",
-    "scheme": "opencodeinformer",
-    "version": "0.1.4",
+    "scheme": "agentcontroller",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -11,13 +11,13 @@
       "supportsTablet": false,
       "bundleIdentifier": "ru.opencode.informer",
       "appleTeamId": "6R3Q9WJ93G",
-      "buildNumber": "26",
+      "buildNumber": "28",
       "config": {
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSBluetoothAlwaysUsageDescription": "OpenCode Informer uses Bluetooth to wake your phone when an agent needs attention.",
-        "NSLocalNetworkUsageDescription": "OpenCode Informer connects to your Mac on the local network to show agent activity and send approvals.",
+        "NSBluetoothAlwaysUsageDescription": "Agent Controller uses Bluetooth to wake your phone when an agent needs attention.",
+        "NSLocalNetworkUsageDescription": "Agent Controller connects to your Mac on the local network to show agent activity and send approvals.",
         "UIBackgroundModes": [
           "bluetooth-central"
         ],
@@ -40,7 +40,7 @@
         "android.permission.BLUETOOTH_CONNECT"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0B0B0B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

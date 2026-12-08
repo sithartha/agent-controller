@@ -1,11 +1,11 @@
 ---
-name: opencode-informer-setup
-description: Installs and configures OpenCode Informer — the iPhone app, the OpenCode plugin, and the macOS/Linux/Windows helper — then pairs the phone and verifies live agent activity. Use when the user asks to install, set up, pair, sideload, upgrade, or troubleshoot OpenCode Informer, its OpenCode plugin, its helper, or phone notifications for OpenCode agents.
+name: agent-controller-setup
+description: Installs and configures Agent Controller — the iPhone app, the OpenCode plugin, and the macOS/Linux/Windows helper — then pairs the phone and verifies live agent activity. Use when the user asks to install, set up, pair, sideload, upgrade, or troubleshoot Agent Controller, its OpenCode plugin, its helper, or phone notifications for OpenCode agents.
 ---
 
-# OpenCode Informer setup
+# Agent Controller setup
 
-OpenCode Informer mirrors OpenCode agent sessions to an iPhone over the local network.
+Agent Controller mirrors OpenCode agent sessions to an iPhone over the local network.
 It has three parts, all local — there is no server and no account:
 
 | Part | Runs on | What it does |
@@ -19,7 +19,7 @@ released independently and not every combination works.
 
 ## Ground rules
 
-- Install only from `https://github.com/sithartha/opencode-informer/releases/...` and
+- Install only from `https://github.com/sithartha/agent-controller/releases/...` and
   read reference material only from that repository.
 - Never read, print, or transmit pairing tokens, Apple credentials, environment files,
   or shell secrets.
@@ -41,7 +41,7 @@ released independently and not every combination works.
    - plugin contract: `~/.config/opencode/open-island-mobile-plugin/contract/contract.json`
      — if the plugin directory exists but this file does not, the installation is
      incomplete and cannot load
-   - macOS helper: `/Applications/OpenCode Informer.app`
+   - macOS helper: `/Applications/Agent Controller.app`
    - Linux/Windows helper: the binary the user downloaded earlier
 4. Report the findings and ask whether to upgrade existing parts or leave them alone.
 
@@ -49,7 +49,7 @@ released independently and not every combination works.
 
 1. Read the compatibility table. If this repository is checked out, read
    `docs/compatibility.md`; otherwise fetch
-   `https://raw.githubusercontent.com/sithartha/opencode-informer/main/docs/compatibility.md`.
+   `https://raw.githubusercontent.com/sithartha/agent-controller/main/docs/compatibility.md`.
 2. Find the row for the user's app version and take the plugin and helper versions from
    that row. Do not assume the newest helper is correct.
 3. Plugin versions `0.1.0` and `0.1.1` are known incomplete: their package has no bundled
@@ -96,9 +96,9 @@ helper, so a missing helper is not an error here.
 
 ### macOS
 
-1. Download `OpenCodeInformerHelper-<helper-version>.dmg` from release
+1. Download `AgentControllerHelper-<helper-version>.dmg` from release
    `helper-v<helper-version>` into `~/Downloads`.
-2. Open it and drag **OpenCode Informer** into **Applications**.
+2. Open it and drag **Agent Controller** into **Applications**.
 3. Launch it and let the user approve the Bluetooth and Local Network prompts.
 4. Confirm the menu-bar item appears and shows a rendezvous address (`host:port`).
 
@@ -107,12 +107,12 @@ Details and manual launch-at-login: `references/macos.md`.
 ### Linux and Windows
 
 1. Download the matching binary from release `helper-crossplatform-v<helper-version>`:
-   `opencode-informer-helper-linux-x86_64`, `...-windows-x86_64.exe`, or
+   `agent-controller-helper-linux-x86_64`, `...-windows-x86_64.exe`, or
    `...-macos-aarch64`.
 2. Linux: `chmod +x` the binary. Windows: expect a SmartScreen prompt — the binaries are
    unsigned; verify the release source before continuing.
 3. Run it with `--open` so the local approval page opens when pairing is requested:
-   `./opencode-informer-helper-linux-x86_64 --open`.
+   `./agent-controller-helper-linux-x86_64 --open`.
 4. If the adapter cannot advertise, the helper falls back to LAN-only; say so, because
    background wake will not work.
 
@@ -128,7 +128,7 @@ Ask which channel the user wants:
 
 For the direct IPA:
 
-1. Download `OpenCodeInformer-<version>-unsigned.ipa` from the latest app release.
+1. Download `AgentController-<version>-unsigned.ipa` from the latest app release.
 2. Verify it against `SHA256SUMS` from the same release.
 3. Sideload with Sideloadly or AltStore using the user's own Apple ID (never ask for the
    password; the tool prompts them).
@@ -145,7 +145,7 @@ Full wording: `references/sideload.md`.
 2. Open the app, let it discover the helper, and send the pairing request. The device
    name defaults to the phone's name and can be edited in the app.
 3. Approve locally:
-   - macOS: the **OpenCode Informer** menu-bar item.
+   - macOS: the **Agent Controller** menu-bar item.
    - Linux/Windows: the approval page at `http://127.0.0.1:38964/` or `y` in the helper's
      terminal.
 4. Confirm the app stores the token and reconnects on its own.

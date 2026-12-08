@@ -316,7 +316,7 @@ fn approval_html(state: &State) -> String {
             let id = escape_html(&pending.approval_id);
             format!(
                 r#"<h1>Pair <code>{name}</code>?</h1>
-<p>This phone wants to control your OpenCode agents over the local network.</p>
+<p>This phone wants to control your coding agents over the local network.</p>
 {code_line}
 <div class="buttons">
   <button class="approve" onclick="decide('approve')">Allow</button>
@@ -347,7 +347,7 @@ async function decide(decision) {{
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenCode Informer — pairing</title>
+<title>Agent Controller — pairing</title>
 <style>
   :root {{ color-scheme: light dark; }}
   body {{ font: 16px/1.5 -apple-system, system-ui, sans-serif; max-width: 32rem; margin: 12vh auto; padding: 0 1.5rem; }}
@@ -361,7 +361,7 @@ async function decide(decision) {{
 </head>
 <body>
 {body}
-<footer>OpenCode Informer helper · backend: {backend} · rendezvous: <code>{rendezvous}</code></footer>
+<footer>Agent Controller helper · backend: {backend} · rendezvous: <code>{rendezvous}</code></footer>
 </body>
 </html>"#,
         backend = escape_html(&state.backend),

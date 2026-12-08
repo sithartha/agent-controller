@@ -15,7 +15,7 @@ pub const RENDEZVOUS_UUID: &str = "7b1e5a22-6c1a-4f4e-9c3a-2d5f8b9a1c03";
 pub const PAIRING_UUID: &str = "7b1e5a23-6c1a-4f4e-9c3a-2d5f8b9a1c04";
 
 /// The advertised BLE local name.
-pub const LOCAL_NAME: &str = "OpenCodeInformer";
+pub const LOCAL_NAME: &str = "AgentController";
 
 /// Bridge endpoint that records the Mac user's pairing decision.
 pub const PAIR_DECISION_PATH: &str = "/pair/decision";

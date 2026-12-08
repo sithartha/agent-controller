@@ -4,8 +4,14 @@ import type { Theme } from "./theme"
 /** The console font used by the Terminal skin (bash-like TUI). */
 export const MONO_FONT = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" })
 
-/** A figlet-style "OI" in pure ASCII so it renders in every monospace face. */
-export const TERMINAL_OI_ART = ["  ___   ___ ", " / _ \\ |_ _|", "| | | | | | ", "| |_| | | | ", " \\___/ |___|"]
+/** A figlet-style "AC" in pure ASCII so it renders in every monospace face. */
+export const TERMINAL_AC_ART = [
+  "    _      ____ ",
+  "   / \\    / ___|",
+  "  / _ \\  | |    ",
+  " / ___ \\ | |___ ",
+  "/_/   \\_\\ \\____|",
+]
 
 /** The compact prompt mark shown in the header. */
 export const TERMINAL_MARK = ">_"

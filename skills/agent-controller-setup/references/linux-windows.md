@@ -15,15 +15,15 @@ helper, without a GUI. Use it when OpenCode runs on Linux or Windows.
 
 1. Download the binary for the platform from the release tagged
    `helper-crossplatform-v<version>`:
-   - `opencode-informer-helper-linux-x86_64`
-   - `opencode-informer-helper-windows-x86_64.exe`
-   - `opencode-informer-helper-macos-aarch64` (LAN-only on macOS; prefer the signed
+   - `agent-controller-helper-linux-x86_64`
+   - `agent-controller-helper-windows-x86_64.exe`
+   - `agent-controller-helper-macos-aarch64` (LAN-only on macOS; prefer the signed
      menu-bar app)
-2. Linux: `chmod +x opencode-informer-helper-linux-x86_64`.
+2. Linux: `chmod +x agent-controller-helper-linux-x86_64`.
 3. Run it:
 
    ```bash
-   ./opencode-informer-helper-linux-x86_64 --open
+   ./agent-controller-helper-linux-x86_64 --open
    ```
 
    `--open` opens the pairing approval page automatically.
@@ -65,8 +65,8 @@ documented limitation.
 ## Diagnostics
 
 ```bash
-./opencode-informer-helper-linux-x86_64 --selftest
-./opencode-informer-helper-linux-x86_64 --scan
+./agent-controller-helper-linux-x86_64 --selftest
+./agent-controller-helper-linux-x86_64 --scan
 ```
 
 `--selftest` needs no Bluetooth adapter.

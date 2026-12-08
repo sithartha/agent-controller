@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Report the local OpenCode Informer setup: plugin files, helper process, bridge state.
+# Report the local Agent Controller setup: plugin files, helper process, bridge state.
 #
 # Usage: check-setup.sh [bridge-url]
 set -euo pipefail
@@ -15,7 +15,7 @@ status_line() {
   printf '%-22s %s\n' "$1" "$2"
 }
 
-echo "OpenCode Informer setup"
+echo "Agent Controller setup"
 echo "-----------------------"
 
 if [[ -f "$LOADER" ]]; then
@@ -45,14 +45,14 @@ case "$CODE" in
   *) status_line "Bridge" "unexpected HTTP $CODE ($BRIDGE_URL)" ;;
 esac
 
-if pgrep -f "OpenCodeInformerHelper|opencode-informer-helper" >/dev/null 2>&1; then
+if pgrep -f "AgentControllerHelper|agent-controller-helper" >/dev/null 2>&1; then
   status_line "Helper" "running"
 else
   status_line "Helper" "not running"
 fi
 
-if [[ -d "/Applications/OpenCode Informer.app" ]]; then
-  HELPER_VERSION="$(defaults read "/Applications/OpenCode Informer.app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo unknown)"
+if [[ -d "/Applications/Agent Controller.app" ]]; then
+  HELPER_VERSION="$(defaults read "/Applications/Agent Controller.app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo unknown)"
   status_line "Helper version" "$HELPER_VERSION (macOS app)"
 fi
 

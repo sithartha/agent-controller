@@ -1,4 +1,4 @@
-# OpenCode Informer Helper (macOS)
+# Agent Controller Helper (macOS)
 
 Standalone macOS menu-bar helper that acts as a Bluetooth Low Energy **peripheral**
 so the phone can be woken when an agent needs attention. It owns no business logic:
@@ -17,11 +17,11 @@ hosts the pairing approval prompt.
 ```bash
 cd mac-helper
 swift build
-./scripts/package-app.sh          # produces "dist/OpenCode Informer.app"
-open "dist/OpenCode Informer.app"
+./scripts/package-app.sh          # produces "dist/Agent Controller.app"
+open "dist/Agent Controller.app"
 ```
 
-The menu-bar item ("OI") shows BLE status and the rendezvous address, and offers:
+The menu-bar item ("AC") shows BLE status and the rendezvous address, and offers:
 
 - **Copy rendezvous** — copies the `host:port` the bridge listens on. The address is
   resolved when the phone reads it, so after the Mac changes networks (Wi-Fi to

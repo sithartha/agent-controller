@@ -4,9 +4,9 @@ Requirements: macOS 14 or later, Bluetooth on, the OpenCode plugin installed and
 
 ## Install
 
-1. Download `OpenCodeInformerHelper-<version>.dmg` from the release tagged
+1. Download `AgentControllerHelper-<version>.dmg` from the release tagged
    `helper-v<version>`.
-2. Open the disk image and drag **OpenCode Informer** into **Applications**.
+2. Open the disk image and drag **Agent Controller** into **Applications**.
 3. Launch it from Applications (or Spotlight).
 4. Approve the **Bluetooth** prompt. Approve **Local Network** when macOS asks, usually
    on the first phone connection.
@@ -23,8 +23,8 @@ release and check the version.
 ## Verify
 
 ```bash
-defaults read "/Applications/OpenCode Informer.app/Contents/Info.plist" CFBundleShortVersionString
-pgrep -fl OpenCodeInformerHelper
+defaults read "/Applications/Agent Controller.app/Contents/Info.plist" CFBundleShortVersionString
+pgrep -fl AgentControllerHelper
 ```
 
 The rendezvous must be the computer's current LAN address. It is resolved when the phone
@@ -37,5 +37,5 @@ Login-item state and pairing are kept.
 
 ## Uninstall
 
-Quit from the menu, drag **OpenCode Informer** from Applications to the Trash, and remove
+Quit from the menu, drag **Agent Controller** from Applications to the Trash, and remove
 the login item if it remains under **System Settings → General → Login Items**.

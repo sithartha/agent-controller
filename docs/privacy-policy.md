@@ -1,8 +1,8 @@
-# Privacy Policy — OpenCode Informer
+# Privacy Policy — Agent Controller
 
 _Last updated: 2026-10-06_
 
-OpenCode Informer ("the app") is a local companion for the OpenCode developer tool. This
+Agent Controller ("the app") is a local companion for the OpenCode developer tool. This
 policy explains what the app does with your information.
 
 ## Summary

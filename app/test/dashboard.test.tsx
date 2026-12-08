@@ -3,7 +3,7 @@ import { Linking, View } from "react-native"
 import { BrandMark, CompactHero, CompactSessionCard, ConfirmModal, GradientButton, HeroCard, LinkText, ManualConnectModal, MultiQuestionForm, NeedsAttentionCard, PairingCodeModal, PreviewScreen, SessionCard, SessionGrid, SessionsLayoutToggle, SwitcherModal } from "../src/components"
 import { DemoScreen } from "../src/DemoScreen"
 import { ThemeMark } from "../src/themeMark"
-import { ScreenBackdrop, TERMINAL_OI_ART } from "../src/terminalArt"
+import { ScreenBackdrop, TERMINAL_AC_ART } from "../src/terminalArt"
 import { GlowDot } from "../src/ui"
 import { createStyles } from "../src/styles"
 import { resolveTheme } from "../src/theme"
@@ -30,6 +30,16 @@ function session(overrides: Partial<Session> = {}): Session {
     ...overrides,
   }
 }
+
+describe("BrandMark", () => {
+  it("shows the current AD mark instead of the retired initials", async () => {
+    const brand = await render(<BrandMark theme={lightTheme} />)
+    expect(brand.getByText("AC")).toBeTruthy()
+
+    const mark = await render(<ThemeMark theme={lightTheme} />)
+    expect(mark.getByText("AC")).toBeTruthy()
+  })
+})
 
 describe("CompactHero", () => {
   it("shows a colored dot and count per state", async () => {
@@ -847,7 +857,7 @@ describe("Terminal theme", () => {
     const header = await render(<ThemeMark theme={terminalLight} size={30} />)
     expect(header.getByText(">_")).toBeTruthy()
     const hero = await render(<ThemeMark theme={terminalDark} size={168} />)
-    expect(hero.getByText(TERMINAL_OI_ART.join("\n"))).toBeTruthy()
+    expect(hero.getByText(TERMINAL_AC_ART.join("\n"))).toBeTruthy()
   })
 
   it("only draws the backdrop for the terminal skin", async () => {

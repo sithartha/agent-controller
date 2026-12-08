@@ -23,25 +23,25 @@ BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Resources/In
 echo "==> Building release"
 swift build -c release
 
-APP="$PWD/dist/OpenCode Informer.app"
+APP="$PWD/dist/Agent Controller.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$PWD/.build/release/OpenCodeInformerHelper" "$APP/Contents/MacOS/OpenCodeInformerHelper"
+cp "$PWD/.build/release/AgentControllerHelper" "$APP/Contents/MacOS/AgentControllerHelper"
 cp "$PWD/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$PWD/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 echo "==> Signing with: $IDENTITY"
-codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP/Contents/MacOS/OpenCodeInformerHelper"
+codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP/Contents/MacOS/AgentControllerHelper"
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 echo "==> Building dmg (with Applications shortcut)"
-DMG="$PWD/dist/OpenCodeInformerHelper-$VERSION.dmg"
+DMG="$PWD/dist/AgentControllerHelper-$VERSION.dmg"
 rm -f "$DMG"
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "OpenCode Informer" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+hdiutil create -volname "Agent Controller" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 

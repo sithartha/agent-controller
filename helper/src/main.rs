@@ -3,8 +3,8 @@
 use std::process::ExitCode;
 use std::sync::mpsc::channel;
 
-use opencode_informer_helper::contract::HELPER_PORT;
-use opencode_informer_helper::{lan, loopback, peripheral, selftest};
+use agent_controller_helper::contract::HELPER_PORT;
+use agent_controller_helper::{lan, loopback, peripheral, selftest};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -14,7 +14,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("opencode-informer-helper {}", env!("CARGO_PKG_VERSION"));
+        println!("agent-controller-helper {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
     if args.iter().any(|a| a == "--selftest") {
@@ -50,7 +50,7 @@ fn main() -> ExitCode {
     println!(
         "[helper] backend: {backend_name} · rendezvous: {rendezvous} · ring: http://127.0.0.1:{}/{}",
         server.port(),
-        opencode_informer_helper::contract::RING_PATH.trim_start_matches('/')
+        agent_controller_helper::contract::RING_PATH.trim_start_matches('/')
     );
     if let Some(pending_hint) = approval_hint(&backend_name, server.port()) {
         println!("[helper] {pending_hint}");
@@ -92,14 +92,14 @@ fn arg_value(args: &[String], name: &str) -> Option<String> {
 fn print_help() {
     println!(
         "\
-opencode-informer-helper {version}
+agent-controller-helper {version}
 
-Cross-platform companion helper for OpenCode Informer. Advertises a BLE
+Cross-platform companion helper for Agent Controller. Advertises a BLE
 peripheral (doorbell + rendezvous + pairing), serves the local ring endpoint,
 and hosts the pairing approval page.
 
 USAGE:
-    opencode-informer-helper [OPTIONS]
+    agent-controller-helper [OPTIONS]
 
 OPTIONS:
     --port <PORT>   Loopback ring port (default {port})

@@ -1,13 +1,13 @@
 [package]
-name = "opencode-informer-helper"
-version = "0.2.2"
+name = "agent-controller-helper"
+version = "0.2.3"
 edition = "2021"
-description = "Cross-platform companion helper for OpenCode Informer: BLE doorbell peripheral, rendezvous, and pairing approval for macOS, Linux, and Windows."
+description = "Cross-platform companion helper for Agent Controller: BLE doorbell peripheral, rendezvous, and pairing approval for macOS, Linux, and Windows."
 license = "MIT"
-repository = "https://github.com/sithartha/opencode-informer"
+repository = "https://github.com/sithartha/agent-controller"
 
 [[bin]]
-name = "opencode-informer-helper"
+name = "agent-controller-helper"
 path = "src/main.rs"
 
 [dependencies]

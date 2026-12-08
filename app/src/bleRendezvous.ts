@@ -42,7 +42,12 @@ export interface AdvertisementLike {
   name?: string | null
 }
 
-export const HELPER_LOCAL_NAME = "OpenCodeInformer"
+/**
+ * Names the helper may advertise. The legacy name stays for one release so a renamed
+ * app can still pair with a helper the user has not updated yet.
+ */
+export const HELPER_LOCAL_NAMES = ["AgentController", "OpenCodeInformer"] as const
+export const HELPER_LOCAL_NAME = HELPER_LOCAL_NAMES[0]
 
 /**
  * Decide whether a scanned peripheral is really the helper. Some iOS versions hand
@@ -54,7 +59,7 @@ export function helperIdentity(device: AdvertisementLike): "service" | "name" | 
   const services = (device.serviceUUIDs ?? []).map((uuid) => uuid.toLowerCase())
   if (services.includes(service)) return "service"
   const names = [device.localName, device.name].map((value) => (value ?? "").trim().toLowerCase())
-  if (names.includes(HELPER_LOCAL_NAME.toLowerCase())) return "name"
+  if (HELPER_LOCAL_NAMES.some((known) => names.includes(known.toLowerCase()))) return "name"
   return null
 }
 

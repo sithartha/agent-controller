@@ -1,13 +1,13 @@
-# App Store metadata — OpenCode Informer
+# App Store metadata — Agent Controller
 
 Copy-paste values for App Store Connect. Character limits noted.
 
 ## App information
 
-- **App name** (≤30): `OpenCode Informer`
-- **Subtitle** (≤30): `Monitor your OpenCode agents`
+- **App name** (≤30): `Agent Controller`
+- **Subtitle** (≤30): `Monitor your coding agents`
 - **Bundle ID:** `ru.opencode.informer`
-- **SKU:** `opencode-informer`
+- **SKU:** `ru.opencode.informer` (immutable in App Store Connect, not shown to users)
 - **Primary language:** English (U.S.)
 - **Primary category:** Developer Tools
 - **Secondary category (optional):** Utilities
@@ -17,18 +17,18 @@ Copy-paste values for App Store Connect. Character limits noted.
 
 ## URLs
 
-- **Support URL:** `https://github.com/sithartha/opencode-informer`
-- **Marketing URL (optional):** `https://github.com/sithartha/opencode-informer`
-- **Privacy Policy URL:** `https://sithartha.github.io/opencode-informer/privacy-policy.html`
+- **Support URL:** `https://github.com/sithartha/agent-controller`
+- **Marketing URL (optional):** `https://github.com/sithartha/agent-controller`
+- **Privacy Policy URL:** `https://sithartha.github.io/agent-controller/privacy-policy.html`
 
 ## Promotional text (≤170)
 
-"Your OpenCode agents, on your phone. See live activity, approve permissions, answer questions, and manage sessions over your own Wi-Fi — with a Lock Screen Live Activity. Local only, no server."
+"Your coding agents, on your phone. See live activity, approve permissions, answer questions, and manage sessions over your own Wi-Fi — with a Lock Screen Live Activity. Local only, no server."
 
 ## Description (≤4000)
 
 ```
-OpenCode Informer mirrors your OpenCode coding agents from your Mac to your iPhone.
+Agent Controller mirrors your coding agents from your Mac to your iPhone.
 
 Watch every agent session live, get notified the moment one needs you, and approve or
 answer right from your phone — over your own Wi-Fi, with a Bluetooth wake so it works even
@@ -45,27 +45,27 @@ FEATURES
 • Interactive demo with sample data — try it without a Mac
 
 HOW IT WORKS
-The app talks to OpenCode on your own Mac over your local network (Wi-Fi) and Bluetooth
-Low Energy. It needs the free OpenCode CLI and a small companion (an OpenCode plugin plus
-a macOS helper) running on that Mac. There is no cloud service and no account.
+The app talks to your coding-agent CLI on your own Mac over your local network (Wi-Fi)
+and Bluetooth Low Energy. It needs the free OpenCode CLI and a small companion (a plugin
+plus a macOS helper) running on that Mac. There is no cloud service and no account.
 
 PRIVACY
 The app collects no personal data. Privacy policy:
-https://sithartha.github.io/opencode-informer/privacy-policy.html
+https://sithartha.github.io/agent-controller/privacy-policy.html
 ```
 
 ## Keywords (≤100, comma-separated)
 
 ```
-opencode,agent,coding,developer,terminal,approval,remote,bluetooth,cli,devtool
+agent,coding,developer,terminal,approval,remote,bluetooth,cli,devtool,liveactivity
 ```
 
-## What's New (0.1.4)
+## What's New (1.0.2)
 
 ```
-A running shell command is visible now: the session card shows the command and the
-last five lines of its output, refreshed while it runs. Sessions also keep five recent
-messages instead of three.
+Agent Controller is the new name for this app. The icon, name, and branding are new;
+your settings, pairing, and sessions carry over. The app now pairs with both the new
+and the previous helper, so you can update the helper after the app.
 ```
 
 ## What's New (first version)
@@ -110,7 +110,7 @@ Suggested set (light + dark are both fine; App Review only needs accurate screen
 
 ## Checklist before Submit for Review
 
-- [ ] Build `0.1.4 (26)` processed and selectable in the version's Build section
+- [ ] Build `1.0.2 (28)` processed and selectable in the version's Build section
 - [ ] Screenshots uploaded (6.9" iPhone at minimum)
 - [ ] Description, subtitle, keywords, promotional text filled
 - [ ] Support URL and Privacy Policy URL set

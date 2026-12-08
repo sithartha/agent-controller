@@ -11,8 +11,8 @@ re-signed with the user's Apple ID.
 
 ## Steps
 
-1. Download `OpenCodeInformer-<version>-unsigned.ipa` from the
-   [latest app release](https://github.com/sithartha/opencode-informer/releases/latest).
+1. Download `AgentController-<version>-unsigned.ipa` from the
+   [latest app release](https://github.com/sithartha/agent-controller/releases/latest).
 2. Download `SHA256SUMS` from the same release and verify:
 
    ```bash
@@ -25,7 +25,7 @@ re-signed with the user's Apple ID.
 4. Start the install and wait for it to finish.
 5. On the phone: **Settings → General → VPN & Device Management** → trust the developer
    certificate.
-6. Launch OpenCode Informer.
+6. Launch Agent Controller.
 
 ## What to tell the user
 
@@ -48,7 +48,7 @@ re-signed with the user's Apple ID.
 | Install fails immediately | iOS below 16.4, or the Apple ID already has too many active sideloaded apps — remove one |
 | App icon appears but does not launch | The signature expired or the certificate is untrusted; re-sign and trust it again |
 | "Unable to Install" during re-install | Delete the previous app on the phone, then install again (pairing will be needed) |
-| Live Activity missing | Enable Live Activities for OpenCode Informer in iOS Settings |
+| Live Activity missing | Enable Live Activities for Agent Controller in iOS Settings |
 | Notifications missing | Allow notifications for the app; Focus modes can suppress them |
 
 Prefer the App Store build when it is available: it updates automatically and does not

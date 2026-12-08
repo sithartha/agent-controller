@@ -5,11 +5,19 @@ on:
     paths:
       - "helper/**"
       - "contract/**"
+      - "app/app.json"
+      - "docs/**"
+      - "skills/**"
+      - "scripts/**"
       - ".github/workflows/helper.yml"
   pull_request:
     paths:
       - "helper/**"
       - "contract/**"
+      - "app/app.json"
+      - "docs/**"
+      - "skills/**"
+      - "scripts/**"
   workflow_dispatch:
 
 permissions:
@@ -19,6 +27,18 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  brand:
+    name: brand check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: ./scripts/check-brand.sh
+
   build:
     name: build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -28,13 +48,13 @@ jobs:
         include:
           - os: ubuntu-latest
             target: linux-x86_64
-            binary: opencode-informer-helper
+            binary: agent-controller-helper
           - os: windows-latest
             target: windows-x86_64
-            binary: opencode-informer-helper.exe
+            binary: agent-controller-helper.exe
           - os: macos-latest
             target: macos-aarch64
-            binary: opencode-informer-helper
+            binary: agent-controller-helper
     defaults:
       run:
         working-directory: helper
@@ -56,10 +76,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp "target/release/${{ matrix.binary }}" "dist/opencode-informer-helper-${{ matrix.target }}"
+          cp "target/release/${{ matrix.binary }}" "dist/agent-controller-helper-${{ matrix.target }}"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: opencode-informer-helper-${{ matrix.target }}
-          path: helper/dist/opencode-informer-helper-${{ matrix.target }}
+          name: agent-controller-helper-${{ matrix.target }}
+          path: helper/dist/agent-controller-helper-${{ matrix.target }}
           if-no-files-found: error
