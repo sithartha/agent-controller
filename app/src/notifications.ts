@@ -14,6 +14,8 @@ export interface NotificationPlan {
   body: string
   actions: NotificationAction[]
   requestID?: string
+  /** Server profile that raised this notification, when known. */
+  serverId?: string
 }
 
 export const ALLOW_ACTION = "ALLOW"

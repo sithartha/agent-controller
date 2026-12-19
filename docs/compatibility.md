@@ -5,7 +5,8 @@ version; the newest row is the current recommendation.
 
 | App / IPA | Build | Min iOS | Plugin | macOS helper | Cross-platform helper | Verified | Notes |
 |---|---|---|---|---|---|---|---|
-| 1.0.2 | 28 | 16.4 | 0.1.2 | 0.4.5 | 0.2.3 | no | Renamed to Agent Controller after an App Store trademark complaint; new icon and mark, same bundle ID and data. Not yet exercised end to end on a physical phone. |
+| 1.1.0 | 29 | 16.4 | 0.1.4 | 0.4.5 | 0.2.4 | partial | Multi-server profiles with swipeable pages and per-IP themes; server chips with per-server themes, status dots and attention counts; server rename; add-server from the main screen with headless SSH/helper pairing; prompt composer pickers, model effort variants, message copy, stable prompt input and plugin version warning. Local Release installed on sithPhone with Mac and Pi paired; published IPA not yet sideloaded end to end. |
+| 1.0.2 | 28 | 16.4 | 0.1.3 | 0.4.5 | 0.2.3 | no | Renamed to Agent Controller after an App Store trademark complaint; new icon and mark, same bundle ID and data. Requires plugin 0.1.3 or newer (reports its version; older plugins trigger the update warning). Not yet exercised end to end on a physical phone. |
 | 0.1.4 | 26 | 16.4 | 0.1.2 | 0.4.4 | 0.2.2 | yes | Shows the last five lines of the running shell command live, and keeps five activity messages instead of three. Exercised on a physical iPhone with a local Release build: live shell output, pairing, live activity, and one approval round trip. |
 | 0.1.3 | 24 | 16.4 | 0.1.2 | 0.4.4 | 0.2.2 | yes | Published IPA sideloaded on a physical iPhone and exercised end to end — pairing, live activity, and one approval round trip. Adds per-skin avatar silhouettes (hexagon, square, squircle, circle). |
 | 0.1.2 | 23 | 16.4 | 0.1.2 | 0.4.4 | 0.2.2 | partial | Built and launched locally; the published IPA has not yet been sideloaded end to end. |
@@ -13,7 +14,10 @@ version; the newest row is the current recommendation.
 
 Plugin `0.1.2` is the first self-contained package: earlier plugin versions
 (`0.1.0`, `0.1.1`) shipped without their bundled contract and fail to load. Install
-`0.1.2` for every row and repair an existing install in place — pairing is preserved.
+`0.1.2` or newer for every row and repair an existing install in place — pairing is
+preserved. App 1.0.2 requires plugin `0.1.3` or newer so the bridge reports its version
+and the app can surface the update warning on older plugins; App 1.1.0 requires plugin
+`0.1.4` or newer for prompt options and the full multi-server feature set.
 
 `Verified` means:
 

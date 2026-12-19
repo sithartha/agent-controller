@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "bridge": { "host": "0.0.0.0", "defaultPort": 38963 },
   "helper": { "host": "127.0.0.1", "defaultPort": 38964, "ringPath": "/ring" },
   "endpoints": {
@@ -14,6 +14,7 @@
     "stop": "/stop",
     "close": "/close",
     "options": "/options",
+    "promptOptions": "/prompt-options",
     "switch": "/switch"
   },
   "phases": ["running", "waiting-permission", "waiting-answer", "completed", "ended"],
@@ -40,8 +41,8 @@
     "pairingUUID": "7b1e5a23-6c1a-4f4e-9c3a-2d5f8b9a1c04"
   },
   "schemas": {
-    "state": { "required": ["activeSessionCount", "sessions", "pending"] },
-    "session": { "required": ["id", "title", "agent", "model", "cwd", "phase", "currentTool", "lastActivity", "subagents", "shells", "updatedAt"] },
+    "state": { "required": ["activeSessionCount", "sessions", "pending"], "optional": ["pluginVersion"] },
+    "session": { "required": ["id", "title", "agent", "model", "cwd", "phase", "currentTool", "lastActivity", "subagents", "shells", "updatedAt"], "optional": ["activityHistory"] },
     "pending": { "required": ["requestID", "sessionID", "kind", "title"] },
     "session.started": { "required": ["sessionID", "agent", "cwd"] },
     "session.ended": { "required": ["sessionID"] },
@@ -69,6 +70,7 @@
       "schema": "state",
       "value": {
         "activeSessionCount": 1,
+        "pluginVersion": "0.1.4",
         "sessions": [
           {
             "id": "ses_1",
@@ -79,6 +81,7 @@
             "phase": "running",
             "currentTool": "Bash",
             "lastActivity": "Running tests",
+            "activityHistory": ["Running tests"],
             "cost": 0.0123,
             "subagents": 0,
             "shells": 0,

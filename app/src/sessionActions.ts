@@ -1,11 +1,13 @@
 import {
   fetchOptions,
+  fetchPromptOptions,
   postClose,
   postStart,
   postStop,
   postSwitch,
   type FetchLike,
   type ModelRef,
+  type PromptOptions,
   type SessionOptions,
 } from "./bridgeClient"
 
@@ -68,4 +70,13 @@ export async function switchSession(
 
 export function loadOptions(base: string, token: string, fetchImpl?: FetchLike): Promise<SessionOptions> {
   return fetchOptions(base, token, fetchImpl)
+}
+
+export function loadPromptOptions(
+  base: string,
+  token: string,
+  sessionID?: string,
+  fetchImpl?: FetchLike,
+): Promise<PromptOptions> {
+  return fetchPromptOptions(base, token, sessionID, fetchImpl)
 }

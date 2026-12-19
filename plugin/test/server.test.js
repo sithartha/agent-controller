@@ -157,6 +157,18 @@ test("state snapshot is served with a valid token", async (t) => {
   const snapshot = await res.json()
   assert.equal(snapshot.activeSessionCount, 1)
   assert.equal(snapshot.sessions[0].id, "ses_1")
+  assert.equal(snapshot.pluginVersion, bridge.pluginVersion)
+  assert.match(snapshot.pluginVersion, /^\d+\.\d+\.\d+$/)
+})
+
+test("status reports the plugin version", async (t) => {
+  const { bridge, port } = await startBridge(t)
+  const token = await pair(port, bridge)
+  const res = await fetch(`http://127.0.0.1:${port}/status`, { headers: { authorization: `Bearer ${token}` } })
+  assert.equal(res.status, 200)
+  const body = await res.json()
+  assert.equal(body.pluginVersion, bridge.pluginVersion)
+  assert.equal(body.connected, false)
 })
 
 test("SSE delivers events in order across an idle gap", async (t) => {
@@ -295,6 +307,19 @@ test("POST /sessions forwards the chosen agent and model", async (t) => {
   assert.deepEqual(last.model, { providerID: "deepseek", id: "deepseek-flash" })
 })
 
+test("POST /sessions forwards a model effort variant", async (t) => {
+  const { bridge, calls, port } = await startBridge(t)
+  const token = await pair(port, bridge)
+  const res = await fetch(`http://127.0.0.1:${port}/sessions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ agent: "build", model: { providerID: "deepseek", id: "deepseek-flash", variant: "high" } }),
+  })
+  assert.equal(res.status, 200)
+  assert.deepEqual(calls.start.at(-1).model, { providerID: "deepseek", id: "deepseek-flash", variant: "high" })
+  assert.equal(bridge.model.snapshot().sessions.find((session) => session.id === "ses_new").model, "deepseek/deepseek-flash#high")
+})
+
 test("POST /stop and /close forward the sessionID", async (t) => {
   const { bridge, calls, port } = await startBridge(t)
   const token = await pair(port, bridge)
@@ -352,9 +377,54 @@ test("GET /options returns the discovered agents and models", async (t) => {
   assert.deepEqual(body.models, [{ providerID: "deepseek", id: "deepseek-flash" }])
 })
 
+test("GET /options passes through model effort variants", async (t) => {
+  const { bridge, port } = await startBridge(t, {
+    optionsProvider: async () => ({
+      agents: ["build"],
+      models: [{ providerID: "deepseek", id: "deepseek-flash", variants: ["none", "low", "high"] }],
+    }),
+  })
+  const token = await pair(port, bridge)
+  const res = await fetch(`http://127.0.0.1:${port}/options`, { headers: { authorization: `Bearer ${token}` } })
+  assert.equal(res.status, 200)
+  assert.deepEqual((await res.json()).models, [
+    { providerID: "deepseek", id: "deepseek-flash", variants: ["none", "low", "high"] },
+  ])
+})
+
 test("GET /options requires a token", async (t) => {
   const { port } = await startBridge(t)
   const res = await fetch(`http://127.0.0.1:${port}/options`)
+  assert.equal(res.status, 401)
+})
+
+test("GET /prompt-options returns compact catalogs and forwards sessionID", async (t) => {
+  const seen = []
+  const { bridge, port } = await startBridge(t, {
+    promptOptionsProvider: async (args) => {
+      seen.push(args)
+      return {
+        commands: [{ name: "review", description: "review changes" }],
+        skills: [{ name: "graphify", description: "Explore code" }],
+        agents: [{ name: "plan", description: "Read-only planning" }],
+      }
+    },
+  })
+  const token = await pair(port, bridge)
+  const res = await fetch(`http://127.0.0.1:${port}/prompt-options?sessionID=ses_1`, {
+    headers: { authorization: `Bearer ${token}` },
+  })
+  assert.equal(res.status, 200)
+  const body = await res.json()
+  assert.deepEqual(body.commands, [{ name: "review", description: "review changes" }])
+  assert.deepEqual(body.skills, [{ name: "graphify", description: "Explore code" }])
+  assert.deepEqual(body.agents, [{ name: "plan", description: "Read-only planning" }])
+  assert.deepEqual(seen, [{ sessionID: "ses_1" }])
+})
+
+test("GET /prompt-options requires a token", async (t) => {
+  const { port } = await startBridge(t)
+  const res = await fetch(`http://127.0.0.1:${port}/prompt-options`)
   assert.equal(res.status, 401)
 })
 
@@ -369,6 +439,20 @@ test("POST /switch forwards the agent and model", async (t) => {
   })
   assert.equal(res.status, 200)
   assert.deepEqual(calls.switch[0], { sessionID: "ses_1", agent: "plan", model })
+})
+
+test("POST /switch reports the switched model effort variant in the snapshot", async (t) => {
+  const { bridge, port } = await startBridge(t)
+  const token = await pair(port, bridge)
+  bridge.handleEvent({ type: "session.created", data: { sessionID: "ses_1" }, location: { directory: "/tmp" } })
+  const model = { providerID: "deepseek", id: "deepseek-flash", variant: "max" }
+  const res = await fetch(`http://127.0.0.1:${port}/switch`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ sessionID: "ses_1", model }),
+  })
+  assert.equal(res.status, 200)
+  assert.equal(bridge.model.snapshot().sessions[0].model, "deepseek/deepseek-flash#max")
 })
 
 test("POST /switch requires a target", async (t) => {

@@ -16,6 +16,15 @@ test("every stream event has at least one fixture", () => {
   }
 })
 
+test("session snapshot documents optional activity history", () => {
+  const contract = loadContract()
+  assert.ok(contract.schemas.session.required.includes("lastActivity"))
+  assert.ok(contract.schemas.session.optional.includes("activityHistory"))
+  const session = contract.fixtures["state.running"].value.sessions[0]
+  assert.ok(Array.isArray(session.activityHistory))
+  assert.equal(session.activityHistory.at(-1), session.lastActivity)
+})
+
 test("contract declares the BLE identifiers and phases", () => {
   const contract = loadContract()
   for (const key of ["serviceUUID", "doorbellUUID", "rendezvousUUID", "pairingUUID"]) {

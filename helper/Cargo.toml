@@ -1,6 +1,6 @@
 [package]
 name = "agent-controller-helper"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 description = "Cross-platform companion helper for Agent Controller: BLE doorbell peripheral, rendezvous, and pairing approval for macOS, Linux, and Windows."
 license = "MIT"

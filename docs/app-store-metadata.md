@@ -60,6 +60,18 @@ https://sithartha.github.io/agent-controller/privacy-policy.html
 agent,coding,developer,terminal,approval,remote,bluetooth,cli,devtool,liveactivity
 ```
 
+## What's New (1.1.0)
+
+```
+Connect to multiple OpenCode servers at once — for example a MacBook and a Raspberry Pi —
+and swipe between full dashboard pages. Each server keeps its own connection, theme
+(remembered by IP), sessions and plugin warning. Add a server from the main screen,
+rename it by tapping the server line, and see other servers' status and attention counts
+as theme-coloured chips. Headless servers can be paired over SSH with helper commands
+and a tap-to-copy pairing command. Also includes prompt composer pickers, model effort
+variants, message copy, live shell output, and a plugin update warning.
+```
+
 ## What's New (1.0.2)
 
 ```
@@ -110,7 +122,7 @@ Suggested set (light + dark are both fine; App Review only needs accurate screen
 
 ## Checklist before Submit for Review
 
-- [ ] Build `1.0.2 (28)` processed and selectable in the version's Build section
+- [ ] Build `1.1.0 (29)` processed and selectable in the version's Build section
 - [ ] Screenshots uploaded (6.9" iPhone at minimum)
 - [ ] Description, subtitle, keywords, promotional text filled
 - [ ] Support URL and Privacy Policy URL set

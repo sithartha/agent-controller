@@ -40,6 +40,48 @@ missing or wrong code is rejected, and repeated failures from one source are loc
 
 Required payload fields for each are declared under `schemas` in `contract.json`.
 
+## Session activity history
+
+A session snapshot MAY include `activityHistory: string[]` — a bounded list of recent
+agent activity messages, oldest to newest. It is optional for backward compatibility:
+`lastActivity` remains required and carries the latest agent message. Tool state
+(`currentTool`, shell counts, live output lines) is separate and SHALL NOT replace the
+activity messages. Clients that receive a snapshot without `activityHistory` fall back to
+their local history for that session.
+
+## Model options and effort variants
+
+`GET /options` returns `{ status, agents: string[], models: ModelOption[] }`. Each model
+option is `{ providerID, id, name?, variant?, variants?: string[] }`:
+
+- `variants` is optional and lists the model's selectable effort variant IDs as reported
+  by OpenCode (for example `["none", "low", "high", "max"]`), in the provider's order.
+  It is omitted when the model exposes no effort variants.
+- `variant` is the currently selected variant when one is set.
+
+`POST /sessions` and `POST /switch` accept a model reference
+`{ providerID, id, variant? }`, where the optional `variant` selects one of the model's
+effort variants, for example:
+
+```
+POST /switch
+{ "sessionID": "ses_1", "model": { "providerID": "deepseek", "id": "deepseek-flash", "variant": "high" } }
+```
+
+## Plugin version
+
+`GET /state` and `GET /status` MAY include `pluginVersion: string` — the semantic
+version of the running plugin package. It is optional for backward compatibility with
+older plugins that did not report it; clients treat a missing value as an unknown or
+outdated plugin version.
+
+## Prompt options
+
+`GET /prompt-options` (optional query `sessionID`) returns the compact catalogs used by
+the prompt composer: `{ status, commands, skills, agents }`. Each entry is
+`{ name, description? }`; slash command templates, skill content, agent system prompts,
+and project file lists are never included.
+
 ## Resolution
 
 `POST /resolution` body is `{requestID, action}`. For a permission, `action` is

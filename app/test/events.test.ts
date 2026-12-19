@@ -116,6 +116,73 @@ test("a finished turn clears the shell block", () => {
   assert.equal(state.sessions.s1.toolLines, undefined)
 })
 
+test("tool activity preserves activity history and the last agent message", () => {
+  let state = emptyState()
+  state = applyEvent(state, { type: "session.started", data: { sessionID: "s1" } })
+  state = applyEvent(state, { type: "session.activity", data: { sessionID: "s1", text: "First" } })
+  state = applyEvent(state, { type: "tool.started", data: { sessionID: "s1", tool: "shell", input: '{"command":"npm test"}' } })
+  assert.equal(state.sessions.s1.lastActivity, "First")
+  assert.deepEqual(state.sessions.s1.activityHistory, ["First"])
+
+  state = applyEvent(state, { type: "tool.output", data: { sessionID: "s1", tool: "shell", lines: ["PASS"] } })
+  assert.equal(state.sessions.s1.lastActivity, "First")
+  assert.deepEqual(state.sessions.s1.activityHistory, ["First"])
+
+  state = applyEvent(state, { type: "session.activity", data: { sessionID: "s1", text: "Second" } })
+  assert.equal(state.sessions.s1.lastActivity, "Second")
+  assert.deepEqual(state.sessions.s1.activityHistory, ["First", "Second"])
+
+  state = applyEvent(state, { type: "tool.ended", data: { sessionID: "s1", tool: "shell" } })
+  assert.equal(state.sessions.s1.lastActivity, "Second")
+  assert.deepEqual(state.sessions.s1.activityHistory, ["First", "Second"])
+})
+
+test("snapshot sync keeps local history when an older bridge omits it", () => {
+  let state = emptyState()
+  state = applyEvent(state, { type: "session.started", data: { sessionID: "s1" } })
+  state = applyEvent(state, { type: "session.activity", data: { sessionID: "s1", text: "First" } })
+  state = applyEvent(state, { type: "session.activity", data: { sessionID: "s1", text: "Second" } })
+
+  const fromOldBridge = stateFromSnapshot(
+    {
+      activeSessionCount: 1,
+      sessions: [{ id: "s1", agent: "opencode", cwd: "/tmp", phase: "running", currentTool: "shell", lastActivity: "shell", updatedAt: 2 }],
+    },
+    state,
+  )
+  assert.deepEqual(fromOldBridge.sessions.s1.activityHistory, ["First", "Second"])
+
+  const fromOldBridgeWithNewMessage = stateFromSnapshot(
+    {
+      activeSessionCount: 1,
+      sessions: [{ id: "s1", agent: "opencode", cwd: "/tmp", phase: "running", currentTool: null, lastActivity: "Third", updatedAt: 3 }],
+    },
+    state,
+  )
+  assert.deepEqual(fromOldBridgeWithNewMessage.sessions.s1.activityHistory, ["First", "Second", "Third"])
+
+  const fromNewBridge = stateFromSnapshot(
+    {
+      activeSessionCount: 1,
+      sessions: [
+        {
+          id: "s1",
+          agent: "opencode",
+          cwd: "/tmp",
+          phase: "running",
+          currentTool: "shell",
+          lastActivity: "Third",
+          activityHistory: ["Second", "Third"],
+          updatedAt: 3,
+        },
+      ],
+    },
+    state,
+  )
+  assert.deepEqual(fromNewBridge.sessions.s1.activityHistory, ["Second", "Third"])
+  assert.equal(fromNewBridge.sessions.s1.lastActivity, "Third")
+})
+
 test("a shell tool keeps the command for the output header", () => {
   let state = emptyState()
   state = applyEvent(state, { type: "session.started", data: { sessionID: "s1" } })

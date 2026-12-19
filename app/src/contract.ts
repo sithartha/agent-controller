@@ -2,7 +2,7 @@
 // stay identical (test/contract-parity.test.ts).
 
 export const CONTRACT = {
-  version: 4,
+  version: 5,
   bridge: { host: "0.0.0.0", defaultPort: 38963 },
   helper: { host: "127.0.0.1", defaultPort: 38964, ringPath: "/ring" },
   endpoints: {
@@ -17,6 +17,7 @@ export const CONTRACT = {
     stop: "/stop",
     close: "/close",
     options: "/options",
+    promptOptions: "/prompt-options",
     switch: "/switch",
   },
   phases: ["running", "waiting-permission", "waiting-answer", "completed", "ended"],

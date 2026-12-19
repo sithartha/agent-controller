@@ -12,6 +12,7 @@
 
 pub mod bridge;
 pub mod contract;
+pub mod control;
 pub mod lan;
 pub mod loopback;
 pub mod peripheral;

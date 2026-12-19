@@ -4,10 +4,13 @@ use std::process::ExitCode;
 use std::sync::mpsc::channel;
 
 use agent_controller_helper::contract::HELPER_PORT;
-use agent_controller_helper::{lan, loopback, peripheral, selftest};
+use agent_controller_helper::{control, lan, loopback, peripheral, selftest};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let port = arg_value(&args, "--port")
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(HELPER_PORT);
 
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print_help();
@@ -35,12 +38,46 @@ fn main() -> ExitCode {
             }
         };
     }
+    if args.iter().any(|a| a == "--pair-code") {
+        return match control::pair_code(port) {
+            Ok(code) => {
+                println!("{code}");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("[pair-code] {err:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if args.iter().any(|a| a == "--pair-status") {
+        return match control::pair_status(port) {
+            Ok(status) => {
+                println!("{}", serde_json::to_string_pretty(&status).unwrap_or_else(|_| status.to_string()));
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("[pair-status] {err:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if args.iter().any(|a| a == "--pair-approve" || a == "--pair-deny") {
+        let approve = args.iter().any(|a| a == "--pair-approve");
+        return match control::decide_pairing(port, approve) {
+            Ok(decision) => {
+                println!("{}", serde_json::to_string(&decision).unwrap_or_else(|_| decision.to_string()));
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("[pairing] {err:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
 
     let simulate = args.iter().any(|a| a == "--simulate");
     let open_browser = args.iter().any(|a| a == "--open");
-    let port = arg_value(&args, "--port")
-        .and_then(|value| value.parse::<u16>().ok())
-        .unwrap_or(HELPER_PORT);
 
     let rendezvous = lan::rendezvous_value();
     let backend = peripheral::create(rendezvous.clone(), simulate);
@@ -107,6 +144,10 @@ OPTIONS:
     --simulate      LAN-only mode: no BLE advertising (also used as a fallback)
     --advertise     Run the helper (alias for the default mode)
     --scan          Scan for the helper's BLE service (diagnostics)
+    --pair-code     Print the current pairing code from the running helper (headless)
+    --pair-status   Print pending pairing status from the running helper (headless)
+    --pair-approve  Approve the pending pairing request over loopback (headless)
+    --pair-deny     Deny the pending pairing request over loopback (headless)
     --selftest      Run hardware-free checks and exit
     -h, --help      Print this help
     -V, --version   Print the version

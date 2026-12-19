@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { SKINS, contrastRatio, readableInk } from "../src/theme"
+import { shellOutputStyles } from "../src/shellOutput"
 
 const TEXT_MIN = 4.5
 const UI_MIN = 3
@@ -23,6 +24,19 @@ test("every theme keeps body, muted, and badge text readable", () => {
       }
       assert.ok(ratio(theme.badgeText, theme.badgeBg, `${name} badge`) >= TEXT_MIN, `${name}: badge text`)
       assert.ok(ratio(theme.error, theme.surface, `${name} error`) >= TEXT_MIN, `${name}: error text`)
+    }
+  }
+})
+
+test("shell output stays readable in every theme", () => {
+  for (const skin of SKINS) {
+    for (const option of skin.options) {
+      const theme = skin.resolve(option.id, "light")
+      const name = `${skin.id}/${theme.variant}`
+      const styles = shellOutputStyles(theme)
+      const background = styles.toolOutput.backgroundColor
+      assert.ok(ratio(styles.toolOutputLine.color, background, `${name} shell output`) >= TEXT_MIN, `${name}: shell output line`)
+      assert.ok(ratio(styles.toolOutputCommand.color, background, `${name} shell command`) >= TEXT_MIN, `${name}: shell command`)
     }
   }
 })

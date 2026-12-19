@@ -26,8 +26,8 @@ and add a loader so OpenCode picks it up:
 
 ```bash
 # Versions from the compatibility table; replace both.
-APP_VERSION=0.1.2
-PLUGIN_VERSION=0.1.0
+APP_VERSION=1.1.0
+PLUGIN_VERSION=0.1.4
 mkdir -p ~/.config/opencode/plugins ~/.config/opencode/open-island-mobile-plugin
 curl -fL -o /tmp/open-island-mobile-plugin.zip \
   "https://github.com/sithartha/agent-controller/releases/download/app-v${APP_VERSION}/open-island-mobile-plugin-${PLUGIN_VERSION}.zip"
@@ -87,6 +87,28 @@ chmod +x agent-controller-helper-linux-x86_64
 `--open` opens the local approval page for pairing. Many desktop Bluetooth adapters do
 not support LE advertising; the helper then keeps running in LAN-only mode and the phone
 connects by address, without background wake.
+
+## Headless servers (Linux / Raspberry Pi)
+
+A headless OpenCode server can be paired without a screen. Install the plugin and helper
+as above, run both under systemd user units with `loginctl enable-linger`, and make sure
+the OpenCode service triggers plugin loading after boot (for example an `ExecStartPost`
+calling `opencode api GET /api/agent`). The helper waits for the bridge's pairing endpoint
+before it starts.
+
+On the phone use **Add server** (or **Connect by address**) with `<server-ip>`. Obtain the pairing code
+and approve the request over SSH:
+
+```bash
+agent-controller-helper --pair-code
+agent-controller-helper --pair-status
+agent-controller-helper --pair-approve   # or --pair-deny
+```
+
+You can also forward the helper approval page locally:
+`ssh -L 38964:127.0.0.1:38964 user@host` and open `http://127.0.0.1:38964/`.
+If the host cannot advertise BLE, the helper still runs in LAN-only mode (manual address
+works; background BLE wake is unavailable).
 
 ## 3. Install the phone app
 

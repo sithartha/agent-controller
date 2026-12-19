@@ -187,7 +187,7 @@ The app SHALL present, for each session, its title (the session name OpenCode sh
 
 ### Requirement: Start a session from the hero
 
-The app SHALL show a "+" control beside the hero's active-agent count that starts a new session through the bridge and opens a prompt field for it. Before creating the session the app SHALL let the user choose its mode (agent) and then its model from the modes and models the bridge reports, and SHALL then create the session with that selection. When the bridge reports no modes or no models, the app SHALL skip that step rather than block the start.
+The app SHALL show a "+" control beside the hero's active-agent count that starts a new session through the bridge and opens a prompt field for it. Before creating the session the app SHALL let the user choose its mode (agent) and then its model from the modes and models the bridge reports, and SHALL then create the session with that selection. When the selected model reports effort variants, the app SHALL let the user choose an effort variant for that model and create the session with the chosen variant; when the selected model reports no effort variants, the app SHALL skip the effort choice and create the session with the model alone. When the bridge reports no modes or no models, the app SHALL skip that step rather than block the start.
 
 #### Scenario: Start while connected
 - **WHEN** the user taps "+" while connected to the bridge
@@ -196,6 +196,14 @@ The app SHALL show a "+" control beside the hero's active-agent count that start
 #### Scenario: Choose mode and model before starting
 - **WHEN** the user starts a session and the bridge reports modes and models
 - **THEN** the app presents the modes first and then the models, and creates the session with the chosen mode and model
+
+#### Scenario: Choose model effort before starting
+- **WHEN** the user starts a session and selects a model that reports effort variants
+- **THEN** the app presents that model's effort variants and creates the session with the chosen model and variant
+
+#### Scenario: Model without effort variants before starting
+- **WHEN** the user starts a session and selects a model that reports no effort variants
+- **THEN** the app skips the effort choice and creates the session with the chosen model
 
 #### Scenario: No modes or models reported
 - **WHEN** the user starts a session and the bridge reports no modes or no models
@@ -235,7 +243,7 @@ The app SHALL offer a close control on each session card, ask the user to confir
 
 ### Requirement: Switch agent and model
 
-The app SHALL let the user switch a session's mode (agent) and model from the session's card, choosing from the agents and models the bridge reports, and SHALL reflect the change. The app SHALL NOT assume a fixed set of modes; the options are whatever the bridge returns.
+The app SHALL let the user switch a session's mode (agent), model, and the model's effort variant from the session's card, choosing from the agents, models, and effort variants the bridge reports, and SHALL reflect the change. When the user selects a model that reports effort variants, the app SHALL present those variants and send the chosen effort with the model switch; when the selected model reports no effort variants, the app SHALL switch the model without an effort choice. The app SHALL NOT assume a fixed set of modes, models, or effort variants; the options are whatever the bridge returns.
 
 #### Scenario: Options come from the bridge
 - **WHEN** the bridge reports a set of agents and models
@@ -248,6 +256,14 @@ The app SHALL let the user switch a session's mode (agent) and model from the se
 #### Scenario: Switching the model
 - **WHEN** the user selects a different model for a session
 - **THEN** the app requests the switch and the card's model label updates
+
+#### Scenario: Switching the model effort
+- **WHEN** the user selects a model that reports effort variants and then selects one of those variants
+- **THEN** the app requests the switch with the model and variant, and the card's model label reflects the selected effort
+
+#### Scenario: Model without effort variants
+- **WHEN** the user selects a model that reports no effort variants
+- **THEN** the app requests the switch without an effort choice and the card's model label updates
 
 ### Requirement: Connection loss and recovery
 
@@ -375,6 +391,10 @@ When a session has a pending question that offers options, the app SHALL present
 
 The app SHALL show each activity message as its own nested card, SHALL show the latest message by default, and SHALL keep the two messages before it (up to three in total). Tapping a message SHALL open it in full in a modal. The app SHALL let the user reveal the earlier cards with a control. While a session has a pending question, the app SHALL show those recent cards by default so the context is visible, and it SHALL NOT replace them with the question title.
 
+Starting, running, or ending a tool or shell command SHALL NOT replace, remove, or clear activity messages: while a shell command runs, the previous agent messages SHALL remain in the history and accessible through the existing latest and earlier controls, while the command and its live output are shown separately. New agent messages emitted after a shell command SHALL append to the recent history and become the latest message without discarding earlier messages.
+
+When a session is restored from a snapshot, the app SHALL rebuild the history from the snapshot's recent activity history when provided; if an older bridge does not provide it, the app SHALL keep the existing local history for that session rather than collapsing it to the latest text.
+
 #### Scenario: Latest message by default
 - **WHEN** a session has several activity messages
 - **THEN** its card shows only the latest as a nested card, with a control to reveal the earlier ones
@@ -393,7 +413,18 @@ The app SHALL show each activity message as its own nested card, SHALL show the 
 
 #### Scenario: History from a reconnect
 - **WHEN** the app reconnects and fetches the snapshot
-- **THEN** the card's history is rebuilt from the session's latest activity text
+- **THEN** the card's history is restored from the snapshot's recent activity history when provided
+- **AND** when an older snapshot omits the history, the previously shown local history is kept
+
+#### Scenario: Shell command keeps earlier messages
+- **WHEN** a session has agent messages and starts a shell command with live output
+- **THEN** the earlier agent messages remain in the activity history and stay accessible
+- **AND** the shell command and output are shown separately without replacing those messages
+
+#### Scenario: New message after shell
+- **WHEN** the assistant emits a new activity message after a shell command
+- **THEN** the new message becomes the latest activity message
+- **AND** the earlier messages remain available in the recent history
 
 ### Requirement: Idle-session stability and diagnostics
 
@@ -951,11 +982,15 @@ While the **Terminal** theme is selected, the app SHALL style every screen as a 
 
 ### Requirement: Accessible interface baseline
 
-Every screen SHALL meet a baseline of visual and assistive-technology accessibility across all themes. Body, hint, placeholder, metadata, and error text SHALL have a contrast ratio of at least 4.5:1 against the surface behind it; large text and UI boundaries SHALL have at least 3:1. Text on filled buttons and selected controls SHALL be readable against that fill in every theme. Every interactive control SHALL have a visible pressed state and a touch target of at least 44×44pt. Selection state SHALL be conveyed to assistive technology through role, state, and accessible name, not by color alone. Screens SHALL remain usable at the largest Dynamic Type sizes and on devices with safe-area insets, and Reduce Motion SHALL remove or soften positional and looping motion while preserving state changes.
+Every screen SHALL meet a baseline of visual and assistive-technology accessibility across all themes. Body, hint, placeholder, metadata, error text, and shell/tool output text SHALL have a contrast ratio of at least 4.5:1 against the surface behind it; large text and UI boundaries SHALL have at least 3:1. Text on filled buttons and selected controls SHALL be readable against that fill in every theme. Every interactive control SHALL have a visible pressed state and a touch target of at least 44×44pt. Selection state SHALL be conveyed to assistive technology through role, state, and accessible name, not by color alone. Screens SHALL remain usable at the largest Dynamic Type sizes and on devices with safe-area insets, and Reduce Motion SHALL remove or soften positional and looping motion while preserving state changes.
 
 #### Scenario: Text contrast
 - **WHEN** any theme and variant is active
 - **THEN** body, hint, placeholder, metadata, and error text meet 4.5:1 against its surface, and button labels meet 4.5:1 against the button fill
+
+#### Scenario: Shell output contrast
+- **WHEN** shell/tool output or its command line is shown in any theme and variant
+- **THEN** its text meets 4.5:1 against the tool-output block background
 
 #### Scenario: Touch targets
 - **WHEN** the user interacts with segments, layout toggles, Stop or Close controls, links, or theme checks
@@ -974,7 +1009,7 @@ Every screen SHALL meet a baseline of visual and assistive-technology accessibil
 - **THEN** headers, content, and pinned controls respect the safe-area insets
 
 #### Scenario: Reduce Motion
-- **WHEN** Reduce Motion is enabled
+- **WHEN** Reduce Motion is enabled on the device
 - **THEN** the hero collapse, attention loops, and decorative motion do not animate; state changes remain visible without movement
 
 ### Requirement: First-run and connection recovery
@@ -1116,3 +1151,232 @@ User-facing text SHALL use plain language instead of internal identifiers. Sessi
 #### Scenario: Same vocabulary everywhere
 - **WHEN** a request needs attention
 - **THEN** the dashboard, notification, and Live Activity describe it with the same terms
+
+### Requirement: Copy the full agent message
+
+When the user opens an agent message in the separate full-message modal, the modal SHALL
+show a **Copy** action at the bottom alongside the close action. Pressing Copy SHALL copy
+the complete raw message text to the device clipboard without closing the modal and SHALL
+show an animated confirmation (a scale/opacity transition and a copied label or icon)
+before returning to the idle state; when the system reduce-motion setting is enabled the
+confirmation SHALL be shown without motion. If writing to the clipboard fails, the modal
+SHALL keep the message visible and report the failure.
+
+#### Scenario: Copy button shown in message modal
+- **WHEN** the user opens the full-message modal
+- **THEN** a Copy action is present at the bottom of the modal
+
+#### Scenario: Copy message to clipboard
+- **WHEN** the user presses Copy in the full-message modal
+- **THEN** the full raw message text is written to the clipboard, the modal stays open, and an animated confirmation is shown
+
+#### Scenario: Confirmation resets
+- **WHEN** the animated copy confirmation finishes
+- **THEN** the button returns to its idle Copy state
+
+#### Scenario: Reduced motion
+- **WHEN** reduce motion is enabled and the user presses Copy
+- **THEN** the text is copied and the confirmation is shown without motion animation
+
+#### Scenario: Clipboard failure
+- **WHEN** the clipboard write fails
+- **THEN** the modal stays open, the message remains visible, and a failure message is shown
+
+### Requirement: Plugin version check and update warning
+
+On connecting to an OpenCode server, the app SHALL compare the server plugin's reported
+`pluginVersion` with the plugin version required by the app. When the reported version is
+missing, unparseable, or older than the required version, the app SHALL show a warning
+that names the required plugin version (and the detected version when known) and states
+that mismatched versions may cause errors. The warning SHALL contain two actions: **Ask
+agent to update**, which starts an update request through an agent using the
+`agent-controller-setup` skill, and **I'll update myself**, which dismisses the warning
+for the current connection so the user can update the plugin manually. The warning SHALL
+clear automatically once the server reports a compatible plugin version.
+
+#### Scenario: Outdated plugin warning
+- **WHEN** the app connects to a server whose plugin version is older than the version required by the app
+- **THEN** the app shows a warning with the required plugin version, the detected version, and the warning that version mismatch may cause errors
+
+#### Scenario: Missing version is outdated
+- **WHEN** the app connects to an older plugin that does not report a version
+- **THEN** the app treats the plugin as needing an update and shows the warning with the required plugin version
+
+#### Scenario: Compatible plugin shows no warning
+- **WHEN** the app connects to a plugin whose reported version satisfies the app's required version
+- **THEN** the app does not show the plugin update warning
+
+#### Scenario: Ask agent to update
+- **WHEN** the user activates the **Ask agent to update** action
+- **THEN** the app creates an OpenCode session through the bridge and sends a prompt asking the agent to update the Agent Controller plugin to the required version using the `agent-controller-setup` skill, and shows that the request was sent
+
+#### Scenario: Update manually
+- **WHEN** the user activates the **I'll update myself** action
+- **THEN** the app dismisses the warning for the current connection without changing the plugin
+
+#### Scenario: Warning clears after update
+- **WHEN** the server later reports a compatible plugin version
+- **THEN** the app clears the update warning automatically
+
+#### Scenario: Update request failure
+- **WHEN** the agent update request cannot be sent
+- **THEN** the warning remains visible, the failure is reported, and the app does not send any token or secret in the prompt
+
+### Requirement: Prompt composer actions and pickers
+
+For a session's prompt input, the app SHALL render the text field above an action row, with the **Send** button in that row below the input and square `/` and `@` buttons to its left. The app SHALL keep the Send action enabled only when the prompt contains non-whitespace text, as before for the prompt. Tapping `/` SHALL open a scrollable picker of the slash commands reported by the bridge; tapping `@` SHALL open a scrollable picker of the skills and agents reported by the bridge. Each picker item SHALL be rendered as a card showing the item's name and, when present, its description. Tapping a picker item SHALL insert its token into the prompt field (`/name` for a command, `@name` for a skill or agent), preserving existing prompt text, and close the picker. The pickers SHALL NOT list project files. Loading, empty, and fetch-failure states SHALL be shown within the picker without losing the typed prompt. Free-form question answer inputs SHALL NOT show the `/` and `@` picker buttons.
+
+#### Scenario: Composer layout
+- **WHEN** a session's prompt input is shown
+- **THEN** the Send button is below the text field and the square `/` and `@` buttons sit to the left of Send in the same row
+
+#### Scenario: Slash command picker
+- **WHEN** the user taps `/` on a session prompt
+- **THEN** a scrollable list of slash command cards appears, each showing its name and description
+
+#### Scenario: Mention picker
+- **WHEN** the user taps `@` on a session prompt
+- **THEN** a scrollable list of skill and agent cards appears, each showing its name and description and with no project files listed
+
+#### Scenario: Insert a slash command
+- **WHEN** the user selects a command card
+- **THEN** `/name` is inserted into the prompt while keeping the existing text, and the picker closes
+
+#### Scenario: Insert a mention
+- **WHEN** the user selects a skill or agent card
+- **THEN** `@name` is inserted into the prompt while keeping the existing text, and the picker closes
+
+#### Scenario: Picker loading and failure
+- **WHEN** the bridge is loading or fails to provide prompt options
+- **THEN** the picker shows a loading or failure message and the typed prompt remains intact
+
+#### Scenario: Question answer input has no pickers
+- **WHEN** the app shows a free-form question answer input
+- **THEN** it does not display the `/` and `@` picker buttons
+
+### Requirement: Session shell output block
+
+The session card SHALL show the running shell command and its latest output lines in a dedicated shell-output block separate from activity-message cards. The block SHALL use the active theme's surface, border, text, and accent tokens with monospace type and SHALL NOT replace, hide, or clear activity messages. It SHALL remain readable in every theme and variant.
+
+#### Scenario: Separate shell output block
+- **WHEN** a shell command runs with output lines
+- **THEN** the card shows the command and its output in the dedicated block
+- **AND** the activity-history cards remain present
+
+#### Scenario: Shell output updates live
+- **WHEN** new output lines arrive for a running shell command
+- **THEN** the block shows the latest lines
+- **AND** the activity history does not change
+
+#### Scenario: Shell output readable in dark themes
+- **WHEN** the shell-output block is shown in any theme and variant, including dark HUD themes
+- **THEN** the command and output text use theme-aware readable colours rather than the default text colour
+- **AND** they meet 4.5:1 contrast against the block background
+
+### Requirement: Multiple server profiles
+
+The app SHALL let the user keep multiple OpenCode server profiles (for example a MacBook
+and a Raspberry Pi) simultaneously. Each profile SHALL persist at least its display name,
+host address, port, and per-server pairing token in secure storage. The app SHALL
+maintain an independent connection state, SSE stream, session snapshot, pending
+requests, plugin-version check state, reconnect timers, and last-updated state for every
+profile, so one server being unreachable does not stop updates from another. Existing
+single-server stored token, address, name, and theme SHALL migrate into the first
+profile on upgrade.
+
+#### Scenario: Two servers connected at once
+- **WHEN** the user has paired a MacBook profile and a Pi profile and both are reachable
+- **THEN** the app keeps both connections open and updates each profile's sessions and pending requests independently
+
+#### Scenario: One server offline
+- **WHEN** the Pi becomes unreachable while the MacBook remains reachable
+- **THEN** the Pi profile reports its own connection state and reconnects in the background while the MacBook page continues updating
+
+#### Scenario: Existing installation migrates
+- **WHEN** the updated app launches with an existing single-server pairing
+- **THEN** the stored token, address, name, and theme become the first server profile without requiring a new pairing
+
+#### Scenario: Remove one server
+- **WHEN** the user removes one server profile
+- **THEN** its token, session state, and stream are removed without disconnecting or modifying other profiles
+
+### Requirement: Swipeable per-server screens and per-IP themes
+
+The app SHALL present one complete dashboard page per server profile and SHALL let the
+user switch between pages with a horizontal swipe and a visible page/server indicator.
+Each page SHALL render its server's sessions, pending requests, prompts, settings, and
+plugin-version warning using that server's own theme. Theme selections SHALL be stored
+per server IP address and changing a theme on one page SHALL NOT change the theme of
+another server. The app SHALL persist the active server page selection. Notifications
+SHALL include the server identity and open the corresponding server page; the Live
+Activity SHALL reflect the currently active server page.
+
+#### Scenario: Swipe to another server
+- **WHEN** the user swipes horizontally to another server page
+- **THEN** the full dashboard for that server is shown with its own theme and active connection state
+
+#### Scenario: Independent themes by IP
+- **WHEN** the user selects a different theme on the Pi page
+- **THEN** only the theme stored for the Pi IP changes while the MacBook page keeps its own theme
+
+#### Scenario: Theme persists by server IP
+- **WHEN** the app relaunches after a theme was chosen for a server IP
+- **THEN** that server page restores the theme stored for that IP
+
+#### Scenario: Notification targets its server
+- **WHEN** a permission or question notification from the Pi is tapped
+- **THEN** the app opens or selects the Pi page and shows the pending request there
+
+#### Scenario: Plugin warning is per server
+- **WHEN** the Pi plugin version is outdated while the MacBook plugin is compatible
+- **THEN** only the Pi page shows the plugin update warning
+
+### Requirement: Add a headless server by address
+
+The app SHALL let the user add a server from the main screen by entering its address,
+including a headless server without a local UI, and pair it using the pairing code and
+approval steps appropriate to that server without showing a port field (the standard
+bridge port is used unless a BLE helper supplies another). The add-server flow SHALL
+explain that for a headless host the code can be read and the request approved from
+another terminal over SSH, with a tap-to-copy helper command, and SHALL keep the existing
+servers connected while the new profile is being paired. The app SHALL also support
+adding a server discovered through a BLE helper.
+
+#### Scenario: Add Pi by address
+- **WHEN** the user opens Add server from the main screen and enters the Pi's address and pairing code
+- **THEN** the app requests pairing with the entered code and, after approval, creates a new Pi profile alongside existing profiles
+
+#### Scenario: Headless guidance
+- **WHEN** the user is pairing a manually added headless server
+- **THEN** the app shows how to obtain the pairing code and approve the request from a terminal over SSH and lets the user copy the helper command with a tap
+
+#### Scenario: Pairing waits for approval
+- **WHEN** the pairing request is pending on a headless server
+- **THEN** the app shows a waiting state and completes the profile once the request is approved without disturbing other server connections
+
+### Requirement: Rename a server profile
+
+The app SHALL let the user rename a server profile by tapping the server name/address
+line in the main screen header, opening a rename modal with the current name, Save and
+Cancel actions, and validation that rejects an empty name. The new name SHALL be
+persisted with the profile and shown in the header and connection status without
+changing the server address, token, theme, or connection.
+
+#### Scenario: Rename from the header
+- **WHEN** the user taps the server line in the header, enters a new name, and saves
+- **THEN** the profile keeps its address and connection while the new name appears in the header and status
+
+#### Scenario: Empty name is rejected
+- **WHEN** the user tries to save an empty server name in the rename modal
+- **THEN** the app shows a validation message and keeps the previous name
+
+### Requirement: Stable prompt input growth
+
+Prompt and free-form answer inputs SHALL keep a fixed height with internal scrolling
+instead of growing the surrounding dashboard layout when text wraps to more lines.
+Focus measurement SHALL NOT be retriggered by content-size changes, so typing
+multi-line prompts remains responsive and does not reflow the page.
+
+#### Scenario: Prompt wraps to another line
+- **WHEN** the user types enough text to wrap a prompt or answer field onto an additional line
+- **THEN** the field scrolls internally and the dashboard layout stays stable without stutter

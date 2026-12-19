@@ -5,7 +5,7 @@ import Constants from "expo-constants"
 import * as Notifications from "expo-notifications"
 import { applyEvent, emptyState, parseOptions, stateFromSnapshot, type ActivityEvent, type AppState, type PendingRequest } from "./events"
 import { connectionReducer, initialConnection } from "./connection"
-import { beginPairing, baseUrl, fetchState, pollPairing, postAnswers, postPrompt, postResolution, type AnswerMap, type ModelRef, type SessionOptions } from "./bridgeClient"
+import { beginPairing, baseUrl, fetchState, pollPairing, postAnswers, postPrompt, postResolution, type AnswerMap, type ModelRef, type PromptOptions, type SessionOptions } from "./bridgeClient"
 import * as sessionActions from "./sessionActions"
 import { BleClient } from "./bleClient"
 import type { Rendezvous } from "./bleProtocol"
@@ -17,25 +17,32 @@ import {
   getLastHost,
   getLastPort,
   getLiveActivityEnabled,
+  getServerToken,
   getTheme,
+  getThemeForHost,
   readSecure,
   secureTokenStore,
   setLastHost,
   setLastPort,
   setLiveActivityEnabled,
   setMacName,
+  setServerToken,
   setTheme as persistTheme,
+  setThemeForHost,
   writeSecure,
 } from "./secureTokenStore"
+import type { ServerProfile } from "./serverProfiles"
 import { DEFAULT_OPTION, DEFAULT_SKIN, defaultOptionFor, type SkinId, type ThemeOption } from "./theme"
 import { reconnectWithToken } from "./reconnect"
-import { actionToResolution, isAttentionEvent, notificationFor, notificationForDoorbell } from "./notifications"
+import { actionToResolution, isAttentionEvent, notificationFor, notificationForDoorbell, type NotificationPlan } from "./notifications"
 import { configureNotifications, dismissNotification, presentNotification, registerQuestionCategory } from "./pushNotifications"
 import { manualBase } from "./manualConnect"
 import { liveActivity, endStaleLiveActivity } from "./liveActivity"
 import { isStale } from "./staleness"
 import { DIAGNOSTIC_KEY } from "./tokenStore"
 import { createDiagnostics, describeDiagnostic, runGuarded } from "./diagnostics"
+import { REQUIRED_PLUGIN_VERSION } from "./pluginVersion"
+import { requestPluginUpdate } from "./pluginUpdate"
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const PAIR_POLL_INTERVAL_MS = 2000
@@ -52,7 +59,8 @@ function devLog(...args: unknown[]): void {
   if (process.env.EXPO_PUBLIC_DEBUG_LOG) console.log("[openisland]", ...args)
 }
 
-export function useBridge() {
+export function useBridge(profile?: ServerProfile, options: { active?: boolean } = {}) {
+  const active = options.active !== false
   const [appState, setAppState] = useState<AppState>(emptyState)
   const [connection, dispatch] = useReducer(connectionReducer, initialConnection)
   const [paired, setPaired] = useState(false)
@@ -62,6 +70,12 @@ export function useBridge() {
   const [themeOption, setThemeOptionState] = useState<ThemeOption>(DEFAULT_OPTION)
   const [pairingCodeRequest, setPairingCodeRequest] = useState<string | null>(null)
   const [pairingCodeError, setPairingCodeError] = useState<string | null>(null)
+  const [pairingCodeBusy, setPairingCodeBusy] = useState(false)
+  const [pluginVersion, setPluginVersion] = useState<string | null>(null)
+  const [pluginWarningDismissed, setPluginWarningDismissed] = useState(false)
+  const [pluginUpdateState, setPluginUpdateState] = useState<{ status: "idle" | "sending" | "sent" | "error"; error?: string }>({
+    status: "idle",
+  })
   const [diagnostic, setDiagnostic] = useState<string | null>(null)
   const [manuallyDisconnected, setManuallyDisconnected] = useState(false)
   const diagnosticsRef = useRef(
@@ -84,7 +98,8 @@ export function useBridge() {
   const streamRef = useRef<BridgeStream | null>(null)
   const baseRef = useRef<string | null>(null)
   const tokenRef = useRef<string | null>(null)
-  const startedRef = useRef(false)
+  const profileRef = useRef(profile)
+  profileRef.current = profile
   const lastRefreshRef = useRef(0)
   const [lastUpdatedAt, setLastUpdatedAt] = useState(0)
   const connectingRef = useRef(false)
@@ -133,7 +148,8 @@ export function useBridge() {
     lastFetchMsRef.current = now
     try {
       const snapshot = await fetchState(base, token)
-      setAppState((prev) => ({ ...stateFromSnapshot(snapshot), recent: prev.recent }))
+      setAppState((prev) => ({ ...stateFromSnapshot(snapshot, prev), recent: prev.recent }))
+      setPluginVersion(snapshot.pluginVersion ?? null)
       // A successful sync means we are in fact connected: reconcile the UI so a
       // missed reconnect transition cannot leave the unpaired block or an old error.
       setPaired(true)
@@ -186,8 +202,10 @@ export function useBridge() {
       return
     }
 
-    const plan = notificationFor(event)
-    if (!plan) return
+    const tagged = notificationFor(event)
+    if (!tagged) return
+    const currentProfile = profileRef.current
+    const plan = currentProfile ? { ...tagged, title: `${currentProfile.name} · ${tagged.title}`, serverId: currentProfile.id } : tagged
     if (plan.requestID) {
       if (notifiedRef.current.has(plan.requestID)) return
       notifiedRef.current.add(plan.requestID)
@@ -199,6 +217,12 @@ export function useBridge() {
       void guard(() => presentNotification(plan))
     }
   }, [guard])
+
+  const tagPlan = useCallback((plan: NotificationPlan | null): NotificationPlan | null => {
+    const currentProfile = profileRef.current
+    if (!plan || !currentProfile) return plan
+    return { ...plan, title: `${currentProfile.name} · ${plan.title}`, serverId: currentProfile.id }
+  }, [])
 
   const handleDoorbell = useCallback(async (payload: Record<string, unknown> | null) => {
     // Deduplicate repeated doorbells for the same event within a short window.
@@ -219,7 +243,7 @@ export function useBridge() {
 
     // Completions are informational and have no request to verify.
     if (kind === "completion") {
-      const plan = notificationForDoorbell(payload)
+      const plan = tagPlan(notificationForDoorbell(payload))
       if (plan) void guard(() => presentNotification(plan))
       return
     }
@@ -236,18 +260,18 @@ export function useBridge() {
       const options = (request.options ?? []).map((option) => option.label)
       void guard(() =>
         registerQuestionCategory(request.requestID, options).then(() =>
-          presentNotification({
+          presentNotification(tagPlan({
             category: "QUESTION",
             title: request.title,
             body: options.join(" / "),
             actions: options.map((option) => ({ identifier: `OPTION:${option}`, title: option })),
             requestID: request.requestID,
-          }),
+          })!),
         ),
       )
     } else {
       void guard(() =>
-        presentNotification({
+        presentNotification(tagPlan({
           category: "PERMISSION_REQUEST",
           title: "OpenCode needs approval",
           body: `${request.title}${request.summary ? `: ${request.summary}` : ""}`,
@@ -256,10 +280,31 @@ export function useBridge() {
             { identifier: "DENY", title: "Deny" },
           ],
           requestID: request.requestID,
-        }),
+        })!),
       )
     }
-  }, [guard, syncState])
+  }, [guard, syncState, tagPlan])
+
+  const handleDoorbellRef = useRef(handleDoorbell)
+  handleDoorbellRef.current = handleDoorbell
+
+  // Each profile keeps its own BLE wake link to the helper whose rendezvous
+  // matches that server. LAN-only profiles simply stay usable without BLE.
+  useEffect(() => {
+    if (!profile) return
+    const ble = new BleClient()
+    bleRef.current = ble
+    ble.onDoorbell = (payload) => void handleDoorbellRef.current(payload)
+    void ble.connectForRendezvous(profile.host, profile.port).catch((error) => {
+      devLog("ble helper unavailable", profile.id, error instanceof Error ? error.message : String(error))
+    })
+    return () => {
+      ble.onDoorbell = null
+      if (bleRef.current === ble) bleRef.current = null
+      void ble.abort()
+      void ble.disconnect()
+    }
+  }, [profile?.host, profile?.id, profile?.port])
 
   // Remember where the last bridge was so the next launch can skip discovery.
   const rememberAddress = useCallback(async (base: string) => {
@@ -275,15 +320,23 @@ export function useBridge() {
       baseRef.current = base
       const snapshot = await fetchState(base, token)
       devLog("state", snapshot.activeSessionCount, "active")
-      setAppState(stateFromSnapshot(snapshot))
+      setAppState((prev) => stateFromSnapshot(snapshot, prev))
+      setPluginVersion(snapshot.pluginVersion ?? null)
+      setPluginWarningDismissed(false)
+      setPluginUpdateState({ status: "idle" })
       setPaired(true)
-      await rememberAddress(base)
+      setPairingCodeRequest(null)
+      setPairingCodeError(null)
+      setPairingCodeBusy(false)
+      if (!profile) await rememberAddress(base)
       markUpdated()
-      liveActivity.setStale(false)
-      liveActivity.setDisconnected(false)
-      if (disconnectedTimerRef.current) {
-        clearTimeout(disconnectedTimerRef.current)
-        disconnectedTimerRef.current = null
+      if (active) {
+        liveActivity.setStale(false)
+        liveActivity.setDisconnected(false)
+        if (disconnectedTimerRef.current) {
+          clearTimeout(disconnectedTimerRef.current)
+          disconnectedTimerRef.current = null
+        }
       }
       reconnectDelayRef.current = 2000
       reconnectFailuresRef.current = 0
@@ -293,7 +346,7 @@ export function useBridge() {
       streamRef.current = new BridgeStream(base, token, handleEvent, () => {
         dispatch({ type: "disconnected" })
         scheduleReconnectRef.current()
-        if (!disconnectedTimerRef.current) {
+        if (active && !disconnectedTimerRef.current) {
           disconnectedTimerRef.current = setTimeout(() => {
             disconnectedTimerRef.current = null
             liveActivity.setDisconnected(true)
@@ -302,9 +355,11 @@ export function useBridge() {
       })
       streamRef.current.start()
       const host = base.match(/^https?:\/\/([^:/]+)/)?.[1]
-      dispatch({ type: "connected", ...(host ? { macName: host } : {}) })
+      const currentProfile = profileRef.current
+      const name = currentProfile ? currentProfile.name : host
+      dispatch({ type: "connected", ...(name ? { macName: name } : {}) })
     },
-    [handleEvent, rememberAddress],
+    [active, handleEvent, profile, rememberAddress],
   )
   fetchAndStreamRef.current = fetchAndStream
 
@@ -376,15 +431,17 @@ export function useBridge() {
       }
       if (!token) throw new Error("pairing timed out")
 
-      await secureTokenStore.set(token)
-      await setMacName(base)
+      if (profile) await setServerToken(profile.id, token)
+      else await secureTokenStore.set(token)
+      const pairedHost = base.match(/^https?:\/\/([^:/]+)/)?.[1]
+      await setMacName(pairedHost ?? base)
       await rememberAddress(base)
       devLog("paired", base)
       setPaired(true)
       await fetchAndStream(base, token)
       return "connected"
     },
-    [fetchAndStream, rememberAddress],
+    [fetchAndStream, profile, rememberAddress],
   )
 
   // The computer the helper points at rejected our token. Keep the stored pairing
@@ -403,10 +460,11 @@ export function useBridge() {
     baseRef.current = null
     tokenRef.current = null
     setPaired(false)
-    liveActivity.setDisconnected(true)
+    if (active) liveActivity.setDisconnected(true)
     dispatch({ type: "failed", message: "Pairing required" })
+    setPairingCodeBusy(false)
     setPairingCodeRequest(base)
-  }, [])
+  }, [active, profile])
 
   // Find the bridge by probing the phone's own /24 with the stored token. This is the
   // fallback when Bluetooth cannot connect (for example a stale system bond) or when
@@ -435,6 +493,7 @@ export function useBridge() {
   // keeps failing. The stored token is reused; a newly discovered address is probed
   // before the app commits to it, so a second computer in range cannot unpair the phone.
   const rediscoverAddress = useCallback(async (): Promise<boolean> => {
+    if (profile) return false
     if (pairingRequiredRef.current) return false
     if (rediscoveringRef.current) return false
     if (manuallyDisconnectedRef.current) return false
@@ -502,6 +561,27 @@ export function useBridge() {
   // the "Find nearby computer" action does what it says instead of waiting out a dead
   // IP. A tap during an automatic attempt cancels its scan and queues a fresh one.
   const connect = useCallback(async (userInitiated = false): Promise<boolean> => {
+    if (profile) {
+      setManuallyDisconnected(false)
+      const base = baseUrl(profile.host, profile.port)
+      const token = await getServerToken(profile.id)
+      if (!token) {
+        requirePairing(base)
+        return false
+      }
+      try {
+        dispatch({ type: "pairingStarted", macName: profile.name })
+        await fetchAndStream(base, token)
+        return true
+      } catch (error) {
+        if (error instanceof Error && error.message === "unauthorized") {
+          requirePairing(base)
+          return false
+        }
+        dispatch({ type: "failed", message: "Cannot reach server" })
+        return false
+      }
+    }
     if (connectingRef.current) {
       if (userInitiated) {
         connectRequestedRef.current = true
@@ -627,7 +707,7 @@ export function useBridge() {
         void connect(true)
       }
     }
-  }, [establish, fetchAndStream, findBridgeOnLan, handleDoorbell, requirePairing])
+  }, [establish, fetchAndStream, findBridgeOnLan, handleDoorbell, profile, requirePairing])
 
   const connectManual = useCallback(
     async (hostPort: string) => {
@@ -718,6 +798,30 @@ export function useBridge() {
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => {
         timer = null
+        if (profile) {
+          void (async () => {
+            const token = tokenRef.current
+            const snapshot = await syncState(true)
+            if (snapshot || !token) {
+              if (!snapshot) scheduleReconnectRef.current()
+              return
+            }
+            try {
+              const rendezvous = await bleRef.current?.refreshRendezvousFor(profile.host, profile.port)
+              if (rendezvous) {
+                const candidate = baseUrl(rendezvous.host, rendezvous.port)
+                if (candidate !== baseRef.current) {
+                  await fetchAndStream(candidate, token)
+                  return
+                }
+              }
+            } catch {
+              // BLE wake is optional (for example a LAN-only helper).
+            }
+            scheduleReconnectRef.current()
+          })()
+          return
+        }
         void applyChange()
       }, NETWORK_CHANGE_DEBOUNCE_MS)
     })
@@ -726,14 +830,15 @@ export function useBridge() {
       if (timer) clearTimeout(timer)
       unsubscribe()
     }
-  }, [rediscoverAddress])
+  }, [fetchAndStream, profile, rediscoverAddress, syncState])
 
   const submitPairingCode = useCallback(
     async (code: string) => {
       const base = pairingCodeRequest
-      if (!base) return
+      if (!base || pairingCodeBusy) return
       const trimmed = code.trim()
       if (!trimmed) return
+      setPairingCodeBusy(true)
       try {
         setPairingCodeError(null)
         await establish(base, trimmed)
@@ -742,25 +847,43 @@ export function useBridge() {
         const message = (error as Error).message
         setPairingCodeError(
           message === "invalid pairing code"
-            ? "Incorrect code. Check the code shown on your Mac and try again."
+            ? "Incorrect code. Check the code shown on the server and try again."
             : message === "too many attempts"
               ? "Too many attempts. Wait a few minutes and try again."
-              : message,
+              : message === "pairing denied"
+                ? "Pairing was denied on the server."
+                : message === "pairing timed out"
+                  ? "Pairing timed out. Approve the request on the server (headless: agent-controller-helper --pair-approve) and try again."
+                  : message,
         )
+      } finally {
+        setPairingCodeBusy(false)
       }
     },
-    [establish, pairingCodeRequest],
+    [establish, pairingCodeBusy, pairingCodeRequest],
   )
 
   const cancelPairingCode = useCallback(() => {
     setPairingCodeRequest(null)
     setPairingCodeError(null)
+    setPairingCodeBusy(false)
   }, [])
 
   // Drop the connection to the Mac and stay disconnected until the user reconnects.
   const disconnect = useCallback(async () => {
     streamRef.current?.stop()
     streamRef.current = null
+    if (profile) {
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
+      reconnectTimerRef.current = null
+      baseRef.current = null
+      tokenRef.current = null
+      setPaired(false)
+      setManuallyDisconnected(true)
+      setAppState(emptyState())
+      dispatch({ type: "reset" })
+      return
+    }
     discoveryGenerationRef.current += 1
     reconnectFailuresRef.current = 0
     autoAttemptsRef.current = 0
@@ -792,28 +915,31 @@ export function useBridge() {
     setManuallyDisconnected(true)
     setAppState(emptyState())
     dispatch({ type: "reset" })
-  }, [])
+  }, [profile])
 
   const setSkin = useCallback(async (next: SkinId) => {
     const option = defaultOptionFor(next)
     setSkinState(next)
     setThemeOptionState(option)
-    await persistTheme(next, option)
-  }, [])
+    if (profile) await setThemeForHost(profile.host, next, option)
+    else await persistTheme(next, option)
+  }, [profile])
 
   /** Select a theme together with its variant and persist the pair in one write. */
   const setSkinAndOption = useCallback(async (next: SkinId, option: ThemeOption) => {
     setSkinState(next)
     setThemeOptionState(option)
-    await persistTheme(next, option)
-  }, [])
+    if (profile) await setThemeForHost(profile.host, next, option)
+    else await persistTheme(next, option)
+  }, [profile])
 
   const setThemeOption = useCallback(
     async (option: ThemeOption) => {
       setThemeOptionState(option)
-      await persistTheme(skin, option)
+      if (profile) await setThemeForHost(profile.host, skin, option)
+      else await persistTheme(skin, option)
     },
-    [skin],
+    [profile, skin],
   )
 
   const setLiveActivityOn = useCallback(async (enabled: boolean) => {
@@ -898,6 +1024,38 @@ export function useBridge() {
     }
   }, [])
 
+  const loadPromptOptions = useCallback(async (sessionID?: string): Promise<PromptOptions> => {
+    const base = baseRef.current
+    const token = tokenRef.current
+    if (!base || !token) return { commands: [], skills: [], agents: [] }
+    return sessionActions.loadPromptOptions(base, token, sessionID)
+  }, [])
+
+  const dismissPluginWarning = useCallback(() => setPluginWarningDismissed(true), [])
+
+  const askAgentToUpdatePlugin = useCallback(async (): Promise<boolean> => {
+    const base = baseRef.current
+    const token = tokenRef.current
+    if (!base || !token) {
+      setPluginUpdateState({ status: "error", error: "Connect to the computer first." })
+      return false
+    }
+    setPluginUpdateState({ status: "sending" })
+    try {
+      const ok = await requestPluginUpdate(base, token, REQUIRED_PLUGIN_VERSION, fetch, Constants.expoConfig?.version)
+      if (!ok) {
+        setPluginUpdateState({ status: "error", error: "Could not ask the agent to update the plugin." })
+        return false
+      }
+      setPluginUpdateState({ status: "sent" })
+      void syncState(true)
+      return true
+    } catch {
+      setPluginUpdateState({ status: "error", error: "Could not ask the agent to update the plugin." })
+      return false
+    }
+  }, [syncState])
+
   const resolve = useCallback(async (requestID: string, action: string, answers?: AnswerMap) => {
     const base = baseRef.current
     const token = tokenRef.current
@@ -933,9 +1091,9 @@ export function useBridge() {
   }, [])
 
   useEffect(() => {
-    liveActivity.update(appState)
+    if (active) liveActivity.update(appState)
     pendingRef.current = appState.pending
-  }, [appState])
+  }, [active, appState])
 
   // Diagnostics: load the last breadcrumb, flag a run that ended in the
   // background, and keep recording lifecycle, connection, and errors.
@@ -1008,6 +1166,11 @@ export function useBridge() {
     const subscription = RNAppState.addEventListener("change", (state) => {
       if (state !== "active") return
       if (manuallyDisconnected) return
+      if (profile) {
+        if (paired) void refresh()
+        else scheduleReconnectRef.current()
+        return
+      }
       if (paired) {
         // Coming back to the app: resync so pending cards are current.
         void refresh()
@@ -1022,12 +1185,9 @@ export function useBridge() {
       })()
     })
     return () => subscription.remove()
-  }, [connect, connectRemembered, manuallyDisconnected, paired, refresh])
+  }, [connect, connectRemembered, manuallyDisconnected, paired, profile, refresh])
 
   useEffect(() => {
-    if (startedRef.current) return
-    startedRef.current = true
-
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const requestID = (response.notification.request.content.data as { requestID?: string })?.requestID
       const action = actionToResolution(response.actionIdentifier)
@@ -1038,36 +1198,81 @@ export function useBridge() {
       // Tapping the notification (default action) should resync so the card shows.
       if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) void refresh()
     })
+    return () => subscription.remove()
+  }, [refresh, resolve])
 
-    if (DEV_HOST) {
-      void connectManual(DEV_HOST)
-    } else {
-      // Prefer the remembered bridge, then retry BLE discovery a few times (the
-      // first attempt can race the helper's advertising).
+  // Start the server connection once per profile identity. Renaming a profile or
+  // switching the active page must not tear down and restart this stream.
+  const profileStartKey = profile?.id ?? "legacy"
+  useEffect(() => {
+    const currentProfile = profileRef.current
+    if (currentProfile) {
       void (async () => {
-        if (await connectRemembered()) return
-        // One automatic attempt; a user tap can take over at any time, and a failed
-        // scan must not keep the connect action locked for minutes.
-        if (!pairingRequiredRef.current) void connect()
+        const base = baseUrl(currentProfile.host, currentProfile.port)
+        const token = await getServerToken(currentProfile.id)
+        if (!token) {
+          requirePairing(base)
+          return
+        }
+        try {
+          await fetchAndStream(base, token)
+        } catch (error) {
+          if (error instanceof Error && error.message === "unauthorized") {
+            requirePairing(base)
+            return
+          }
+          dispatch({ type: "failed", message: "Cannot reach server" })
+          scheduleReconnectRef.current()
+        }
       })()
+      void getThemeForHost(currentProfile.host).then(({ skin: loadedSkin, option }) => {
+        setSkinState(loadedSkin)
+        setThemeOptionState(option)
+      })
+      void getLiveActivityEnabled().then((enabled) => {
+        setLiveActivityEnabledState(enabled)
+        liveActivity.setEnabled(enabled)
+      })
+    } else {
+      if (DEV_HOST) {
+        void connectManual(DEV_HOST)
+      } else {
+        // Prefer the remembered bridge, then retry BLE discovery a few times (the
+        // first attempt can race the helper's advertising).
+        void (async () => {
+          if (await connectRemembered()) return
+          // One automatic attempt; a user tap can take over at any time, and a failed
+          // scan must not keep the connect action locked for minutes.
+          if (!pairingRequiredRef.current) void connect()
+        })()
+      }
+
+      void getLiveActivityEnabled().then((enabled) => {
+        setLiveActivityEnabledState(enabled)
+        liveActivity.setEnabled(enabled)
+      })
+
+      void getTheme().then(({ skin: loadedSkin, option }) => {
+        setSkinState(loadedSkin)
+        setThemeOptionState(option)
+      })
     }
-
-    void getLiveActivityEnabled().then((enabled) => {
-      setLiveActivityEnabledState(enabled)
-      liveActivity.setEnabled(enabled)
-    })
-
-    void getTheme().then(({ skin: loadedSkin, option }) => {
-      setSkinState(loadedSkin)
-      setThemeOptionState(option)
-    })
 
     return () => {
-      subscription.remove()
       streamRef.current?.stop()
+      streamRef.current = null
       void bleRef.current?.disconnect()
     }
-  }, [connect, connectManual, connectRemembered, resolve, refresh])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileStartKey])
 
-  return { appState, connection, paired, connect, connectManual, disconnect, resolve, sendPrompt, startSession, stopSession, closeSession, switchSession, loadOptions, liveActivityEnabled, setLiveActivityOn, deviceName, skin, themeOption, setSkin, setSkinAndOption, setThemeOption, pairingCodeRequest, pairingCodeError, submitPairingCode, cancelPairingCode, diagnostic, lastUpdatedAt, refresh }
+  // Keep the connection label in sync when a profile is renamed in place.
+  useEffect(() => {
+    if (!profile) return
+    if (statusRef.current === "connected") {
+      dispatch({ type: "connected", macName: profile.name })
+    }
+  }, [profile?.name])
+
+  return { appState, connection, paired, connect, connectManual, disconnect, resolve, sendPrompt, startSession, stopSession, closeSession, switchSession, loadOptions, loadPromptOptions, pluginVersion, pluginWarningDismissed, dismissPluginWarning, pluginUpdateState, askAgentToUpdatePlugin, liveActivityEnabled, setLiveActivityOn, deviceName, skin, themeOption, setSkin, setSkinAndOption, setThemeOption, pairingCodeRequest, pairingCodeError, pairingCodeBusy, submitPairingCode, cancelPairingCode, diagnostic, lastUpdatedAt, refresh }
 }

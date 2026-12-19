@@ -265,6 +265,43 @@ test("session text emits a session.activity event", () => {
   assert.equal(events[0].type, "session.activity")
   assert.equal(events[0].data.text, "Running the tests")
   assert.equal(model.snapshot().sessions[0].lastActivity, "Running the tests")
+  assert.deepEqual(model.snapshot().sessions[0].activityHistory, ["Running the tests"])
+})
+
+test("tool activity keeps earlier activity messages and history", () => {
+  const model = new ActivityModel()
+  apply(model, [
+    created("ses_1"),
+    { type: "session.text.ended", data: { sessionID: "ses_1", text: "Checking the branch" } },
+    { type: "session.tool.called", data: { sessionID: "ses_1", id: "t1", name: "shell", input: { command: "git status" } } },
+  ])
+  let session = model.snapshot().sessions[0]
+  assert.equal(session.currentTool, "shell")
+  assert.equal(session.lastActivity, "Checking the branch")
+  assert.deepEqual(session.activityHistory, ["Checking the branch"])
+
+  model.setToolLines("ses_1", ["On branch main"])
+  apply(model, [{ type: "session.tool.success", data: { sessionID: "ses_1", id: "t1" } }])
+  session = model.snapshot().sessions[0]
+  assert.equal(session.currentTool, null)
+  assert.equal(session.lastActivity, "Checking the branch")
+  assert.deepEqual(session.activityHistory, ["Checking the branch"])
+
+  apply(model, [{ type: "session.text.ended", data: { sessionID: "ses_1", text: "Now updating the files" } }])
+  session = model.snapshot().sessions[0]
+  assert.equal(session.lastActivity, "Now updating the files")
+  assert.deepEqual(session.activityHistory, ["Checking the branch", "Now updating the files"])
+})
+
+test("activity history is bounded in the snapshot", () => {
+  const model = new ActivityModel()
+  apply(model, [created("ses_1")])
+  for (const text of ["One", "Two", "Three", "Four", "Five", "Six"]) {
+    apply(model, [{ type: "session.text.ended", data: { sessionID: "ses_1", text } }])
+  }
+  const session = model.snapshot().sessions[0]
+  assert.deepEqual(session.activityHistory, ["Two", "Three", "Four", "Five", "Six"])
+  assert.equal(session.lastActivity, "Six")
 })
 
 test("failed and interrupted turns do not emit a completion", () => {

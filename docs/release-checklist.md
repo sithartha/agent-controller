@@ -28,8 +28,8 @@ downloadable while review is pending. Full commands: `docs/release-ipa.md`.
 
 ## 1. Build
 
-- Left sidebar → **App Store** tab → the version **1.0.2** (create it if missing).
-- **Build** section → **Select a build** → choose the latest **1.0.2 (28)** build (wait if it is still processing).
+- Left sidebar → **App Store** tab → the version **1.1.0** (create it if missing).
+- **Build** section → **Select a build** → choose the latest **1.1.0 (29)** build (wait if it is still processing).
 - If asked about **Export Compliance / encryption**, answer **No** (the app uses only exempt
   encryption; `usesNonExemptEncryption` is already false).
 
@@ -69,12 +69,12 @@ downloadable while review is pending. Full commands: `docs/release-ipa.md`.
 - **Data collection:** "No, we do not collect data from this app" → results in **Data Not Collected**.
 - **Tracking:** No.
 
-## 6. Version information (1.0.2)
+## 6. Version information (1.1.0)
 
 - **Description:** paste the "Description" block from `docs/app-store-metadata.md`.
 - **Keywords:** `opencode,agent,coding,developer,terminal,approval,remote,bluetooth,cli,devtool`
 - **Promotional text:** paste from `docs/app-store-metadata.md`.
-- **What's New:** paste the "What's New (1.0.2)" block from `docs/app-store-metadata.md`.
+- **What's New:** paste the "What's New (1.1.0)" block from `docs/app-store-metadata.md`.
 - **Support URL:** `https://github.com/sithartha/agent-controller`
 - **Marketing URL:** `https://github.com/sithartha/agent-controller`
 - **Privacy Policy URL:** `https://sithartha.github.io/agent-controller/privacy-policy.html`

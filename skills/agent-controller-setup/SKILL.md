@@ -92,6 +92,73 @@ export { default } from "<config>/opencode/open-island-mobile-plugin/open-island
 Tell the user to restart OpenCode after this phase. The bridge keeps working without a
 helper, so a missing helper is not an error here.
 
+### Updating an existing plugin
+
+When the phone app warns that the OpenCode plugin needs an update, or the user asks to
+update the Agent Controller plugin to a required version (for example `0.1.4`), replace
+the existing installation in place instead of reinstalling everything:
+
+1. Read `docs/compatibility.md`, check the companion phone app version named in the
+   request (or ask which app version is installed), and pick the plugin and helper
+   versions from the row matching that app version; use the version named in the request
+   if it is compatible with that row. Report if the companion app itself needs an update
+   instead.
+2. Run the in-place update (the user's request already approves replacing the plugin):
+
+   ```bash
+   scripts/install-plugin.sh --app-version <app-version> --plugin-version <required-version> --force
+   ```
+
+   The script stages and verifies the archive and its bundled contract before swapping,
+   keeps `~/.config/opencode/plugins/open-island-mobile.js` and the pairing store, so the
+   phone reconnects without a new pairing code.
+3. If the archive is missing, corrupt, or lacks `contract/contract.json`, report the
+   failure and leave the existing installation untouched.
+4. Run `scripts/check-setup.sh` to confirm the installed plugin version and that the
+   bundled contract is present and the bridge is reachable.
+5. Tell the user to fully quit and reopen OpenCode so the new plugin loads; be explicit
+   that the phone's update warning remains until OpenCode restarts and the app
+   reconnects and receives the new plugin version.
+
+### Headless Linux / Raspberry Pi
+
+For a headless host (no local screen/browser), keep the OpenCode service and helper
+running under systemd user units with lingering enabled:
+
+```bash
+sudo loginctl enable-linger <user>
+mkdir -p ~/.config/systemd/user
+# opencode.service: ExecStart=/usr/local/bin/opencode serve --service
+#   plus ExecStartPost to call `opencode api GET /api/agent` after a short sleep so
+#   the plugin loads on boot even before a client opens a project location.
+systemctl --user enable --now opencode.service
+```
+
+Install the plugin package and loader as in Phase 2, then build and install the helper:
+
+```bash
+cd helper
+# On Debian/Raspberry Pi OS: install libdbus-1-dev pkg-config and a current Rust toolchain
+cargo build --release --locked
+sudo install -m 0755 target/release/agent-controller-helper /usr/local/bin/agent-controller-helper
+# helper service: wait for http://127.0.0.1:38963/pair/code before starting the helper
+systemctl --user enable --now agent-controller-helper.service
+```
+
+Pair a phone to a headless host over SSH — no screen is required:
+
+```bash
+ssh user@host 'agent-controller-helper --pair-code'       # current 6-digit code
+# phone: Add server / Connect by address with host, enter the code
+ssh user@host 'agent-controller-helper --pair-status'     # pending device/code
+ssh user@host 'agent-controller-helper --pair-approve'    # or --pair-deny
+```
+
+Alternatively forward the approval page:
+`ssh -L 38964:127.0.0.1:38964 user@host` and open `http://127.0.0.1:38964/`.
+If BLE advertising is unavailable, the helper stays in LAN-only mode: manual address
+connection works, but background BLE wake is disabled.
+
 ## Phase 3 — Install the helper
 
 ### macOS

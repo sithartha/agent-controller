@@ -25,6 +25,35 @@ test("hydrates sessions that existed before the plugin loaded", async () => {
   assert.equal(byId.ses_2.cwd, "/b")
 })
 
+test("hydration preserves a seeded session's model effort variant", async () => {
+  const bridge = buildBridge({
+    config: { port: 0, keepaliveMs: 0, pairingStorePath: null },
+    listSessions: async () => [
+      {
+        id: "ses_effort",
+        title: "Effort",
+        agent: "build",
+        model: { providerID: "deepseek", id: "deepseek-flash", variant: "high" },
+        location: { directory: "/a" },
+        time: { updated: Date.now(), idle: undefined },
+      },
+      {
+        id: "ses_plain",
+        title: "Plain",
+        agent: "build",
+        model: { providerID: "deepseek", id: "deepseek-flash" },
+        location: { directory: "/a" },
+        time: { updated: Date.now(), idle: undefined },
+      },
+    ],
+  })
+
+  await bridge.hydrate()
+  const byId = Object.fromEntries(bridge.model.snapshot().sessions.map((session) => [session.id, session]))
+  assert.equal(byId.ses_effort.model, "deepseek/deepseek-flash#high")
+  assert.equal(byId.ses_plain.model, "deepseek/deepseek-flash")
+})
+
 test("a missing session list leaves the bridge empty and does not fail", async () => {
   const bridge = buildBridge({
     config: { port: 0, keepaliveMs: 0, pairingStorePath: null },

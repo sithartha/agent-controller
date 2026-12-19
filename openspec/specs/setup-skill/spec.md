@@ -16,10 +16,10 @@ The project SHALL contain an agent skill in the SKILL.md open-standard format, i
 
 #### Scenario: Name and folder agree
 - **WHEN** the package is inspected
-- **THEN** the folder name equals the frontmatter `name` and uses only lowercase letters, digits, and hyphens
+- **THEN** the folder name equals the frontmatter `name`, is `agent-controller-setup`, and uses only lowercase letters, digits, and hyphens
 
 #### Scenario: Description states triggers
-- **WHEN** a user asks to install, set up, pair, or troubleshoot OpenCode Informer
+- **WHEN** a user asks to install, set up, pair, or troubleshoot Agent Controller
 - **THEN** the description's trigger phrases make the agent select this skill
 
 ### Requirement: End-to-end setup coverage
@@ -87,7 +87,7 @@ The skill SHALL be published on Agensi as a free listing with a marketplace-read
 - **THEN** the upload contains a valid SKILL.md and supporting files and is accepted for review
 
 #### Scenario: Listing is discoverable
-- **WHEN** a user searches Agensi for OpenCode, iPhone companion, or agent monitoring skills
+- **WHEN** a user searches Agensi for Agent Controller, coding-agent companion, or agent monitoring skills
 - **THEN** the listing's title, description, and tags make the skill findable and state who it is for
 
 #### Scenario: Listing is free
@@ -96,7 +96,7 @@ The skill SHALL be published on Agensi as a free listing with a marketplace-read
 
 #### Scenario: Listing points home
 - **WHEN** a user reads the listing
-- **THEN** it links to `https://github.com/sithartha/opencode-informer` and to the latest app release
+- **THEN** it links to `https://github.com/sithartha/agent-controller` and to the latest app release
 
 ### Requirement: Documented maintenance
 
@@ -138,3 +138,42 @@ The skill SHALL detect an installed plugin whose package is incomplete, meaning 
 
 - **WHEN** setup fails because the plugin reported a missing contract file
 - **THEN** the skill's troubleshooting guidance directs the agent to the repair step rather than reinstalling every component
+
+### Requirement: Update an installed plugin on request
+
+When the user or the phone app asks an agent to update the Agent Controller plugin to a
+required version, the skill SHALL replace the existing plugin installation in place from
+the matching official release, preserve the loader and persisted pairing data so the
+phone does not need to pair again, verify the unpacked plugin has its bundled contract,
+and tell the user to restart OpenCode so the new plugin loads.
+
+#### Scenario: Update existing plugin in place
+- **WHEN** the skill is asked to update an installed plugin to a required version
+- **THEN** it downloads the matching official plugin archive, verifies it, replaces the plugin package without deleting pairing data, and reminds the user to restart OpenCode
+
+#### Scenario: Pairing is preserved across update
+- **WHEN** the plugin is updated through the skill
+- **THEN** the existing loader and pairing store remain valid and the phone does not need a new pairing code
+
+#### Scenario: Incomplete or corrupt archive
+- **WHEN** the update archive fails verification or lacks the bundled contract
+- **THEN** the existing installed plugin is left unchanged and the skill reports the failure
+
+### Requirement: Headless server setup and pairing
+
+The setup skill SHALL cover installing and running Agent Controller on a headless Linux
+server such as a Raspberry Pi, including the OpenCode plugin, a persistent OpenCode
+service, the cross-platform helper service, systemd/linger configuration, and pairing
+without a local UI using SSH and the helper's headless pairing controls.
+
+#### Scenario: Headless host setup
+- **WHEN** the user asks to set up Agent Controller on a headless Linux or Raspberry Pi host
+- **THEN** the skill installs the plugin, configures an auto-starting OpenCode service and helper service, and verifies the bridge and helper are running
+
+#### Scenario: Headless pairing over SSH
+- **WHEN** the phone initiates pairing with the headless server
+- **THEN** the skill explains how to read the current pairing code and approve the request over SSH or through the loopback approval page
+
+#### Scenario: No BLE advertising fallback
+- **WHEN** the headless host cannot advertise BLE
+- **THEN** the skill reports LAN-only mode and explains that manual address connection works without background BLE wake

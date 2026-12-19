@@ -39,35 +39,53 @@ The bridge SHALL require an explicit pairing approval before issuing a client to
 
 ### Requirement: Agent state snapshot
 
-The bridge SHALL expose a snapshot of current agent sessions, including each session's identifier, title (the session name OpenCode shows), agent name, model identifier, working directory, phase, current tool (if any), latest activity text, and the count of running agents. On startup the bridge SHALL seed the snapshot from OpenCode's session list so sessions opened before the bridge started are not missing: it SHALL include sessions active within the last hour, at most 20, newest first, and SHALL NOT raise notifications or doorbells for seeded sessions. Sessions opened later SHALL continue to appear through the normal event flow.
+The bridge SHALL expose a snapshot of current agent sessions, including each session's identifier, title (the session name OpenCode shows), agent name, model identifier, working directory, phase, current tool (if any), latest activity text, recent activity history (a bounded list of recent agent messages, most recent last), and the count of running agents. Tool execution state (current tool, shell count, live output lines) SHALL be kept separate from activity messages: starting, ending, or updating a tool SHALL NOT overwrite the latest activity text or clear or replace the recent activity history. On startup the bridge SHALL seed the snapshot from OpenCode's session list so sessions opened before the bridge started are not missing: it SHALL include sessions active within the last hour, at most 20, newest first, and SHALL NOT raise notifications or doorbells for seeded sessions. Sessions opened later SHALL continue to appear through the normal event flow.
 
 #### Scenario: Snapshot while agents run
+
 - **WHEN** a paired client requests the snapshot while one or more sessions are running
 - **THEN** the response reports every tracked session and a running-agent count that matches the sessions in a running state
 
 #### Scenario: Snapshot with no agents
+
 - **WHEN** a paired client requests the snapshot with no active sessions
 - **THEN** the response reports an empty session list and a running-agent count of zero
 
 #### Scenario: Agent and model are reported
+
 - **WHEN** a paired client requests the snapshot while a session is running under a particular agent and model
 - **THEN** the snapshot reports that session's agent name and model identifier, and reflects a later switch to a different agent or model
 
 #### Scenario: Session title is reported
+
 - **WHEN** a session has a title in OpenCode
 - **THEN** the snapshot reports that title for the session, and reflects a later change to it
 
 #### Scenario: Session opened before the bridge started
+
 - **WHEN** the bridge starts while a session opened earlier is still recent
 - **THEN** the first snapshot includes that session with its title, directory, agent and model
 
 #### Scenario: Old history is not seeded
+
 - **WHEN** the bridge starts and OpenCode has months of old sessions
 - **THEN** only sessions active within the last hour are seeded, at most 20
 
 #### Scenario: Seeding is silent
+
 - **WHEN** the bridge seeds recent sessions at startup
 - **THEN** it does not raise completion or attention notifications for them
+
+#### Scenario: Activity history survives tool activity
+
+- **WHEN** a session has agent messages and then starts, runs, or finishes a tool or shell command
+- **THEN** the snapshot still includes the recent agent messages in order
+- **AND** the latest activity text remains the latest agent message rather than the tool name or output
+
+#### Scenario: Activity history survives a snapshot request
+
+- **WHEN** a paired client requests the snapshot after several agent messages and a tool run
+- **THEN** the snapshot reports the recent activity history so the client can restore earlier messages
 
 ### Requirement: Live activity stream
 
@@ -175,15 +193,29 @@ The snapshot SHALL include the currently pending permissions and questions, so a
 
 ### Requirement: Session activity event
 
-The bridge SHALL emit a session activity event when a session's latest activity changes (such as the assistant's latest text), carrying the session identifier and the activity text, so clients can show a compact per-session summary without waiting for a tool event.
+The bridge SHALL emit a session activity event when a session's latest agent activity changes (such as the assistant's latest text), carrying the session identifier and the activity text, and SHALL append new agent text to the session's recent activity history. Tool start, output, and end updates SHALL NOT emit a replacement activity message and SHALL NOT modify the activity history, so clients can show a compact per-session summary and earlier messages without losing them when a shell command runs.
 
 #### Scenario: Assistant text changes
+
 - **WHEN** a session emits new activity text
 - **THEN** the bridge streams a session activity event with that session and text
 
 #### Scenario: Activity text is current in the snapshot
+
 - **WHEN** a client requests the snapshot after activity text changed
-- **THEN** the session reports the latest activity text
+- **THEN** the session reports the latest activity text and includes the new message in its recent activity history
+
+#### Scenario: Tool activity does not replace a message
+
+- **WHEN** a session starts, outputs, or finishes a tool without new assistant text
+- **THEN** no activity message is replaced or removed
+- **AND** the session's latest activity text and activity history stay unchanged
+
+#### Scenario: New assistant text after a shell command
+
+- **WHEN** the assistant emits new text after a shell command has run
+- **THEN** the bridge streams a session activity event with the new text
+- **AND** the snapshot's activity history contains the earlier messages followed by the new message
 
 ### Requirement: One pending interaction per session
 
@@ -199,7 +231,7 @@ The bridge SHALL keep at most one pending permission or question per session, su
 
 ### Requirement: Session lifecycle controls
 
-The bridge SHALL accept authenticated requests from a paired client to start a new session, stop a session's current turn, and close a session, applying each through OpenCode, and SHALL never block or alter agent execution when such a request is unauthorized or fails. A start request MAY carry an agent and a model to apply to the new session; when present, the bridge SHALL apply them to the session it creates.
+The bridge SHALL accept authenticated requests from a paired client to start a new session, stop a session's current turn, and close a session, applying each through OpenCode, and SHALL never block or alter agent execution when such a request is unauthorized or fails. A start request MAY carry an agent and a model to apply to the new session; when present, the bridge SHALL apply them to the session it creates, including the model's effort variant when supplied.
 
 #### Scenario: Start a new session
 - **WHEN** a paired client requests a new session
@@ -208,6 +240,10 @@ The bridge SHALL accept authenticated requests from a paired client to start a n
 #### Scenario: Start with a mode and model
 - **WHEN** a paired client requests a new session and supplies an agent and/or a model
 - **THEN** the bridge creates the session with that agent and model selected
+
+#### Scenario: Start with a model effort variant
+- **WHEN** a paired client requests a new session and supplies a model with an effort variant
+- **THEN** the bridge creates the session with that model and variant selected, and the session's model identifier reflects the variant
 
 #### Scenario: Stop a running session
 - **WHEN** a paired client requests to stop a running session
@@ -223,11 +259,19 @@ The bridge SHALL accept authenticated requests from a paired client to start a n
 
 ### Requirement: Agent and model options and switching
 
-The bridge SHALL expose the agents (modes) and models currently available to a session, and SHALL accept authenticated requests to switch a session's agent or model, applying the switch through OpenCode. Because OpenCode modes and models are configurable, the bridge SHALL report them as discovered rather than a fixed set and SHALL never require a specific set of names.
+The bridge SHALL expose the agents (modes) and models currently available to a session, and SHALL accept authenticated requests to switch a session's agent, model, or model effort variant, applying the switch through OpenCode. Because OpenCode modes and models are configurable, the bridge SHALL report them as discovered rather than a fixed set and SHALL never require a specific set of names. For each model that exposes selectable effort variants in OpenCode, the bridge SHALL report those variant identifiers in its options so a client can offer them; for models without effort variants the bridge SHALL omit the variants field.
 
 #### Scenario: Options reported
 - **WHEN** a paired client requests the selectable agents and models for a session
 - **THEN** the bridge returns the agent names and model references currently available in OpenCode
+
+#### Scenario: Model effort variants reported
+- **WHEN** OpenCode reports that a model exposes selectable effort variants
+- **THEN** the bridge includes those variant identifiers with that model's option entry without changing the model reference itself
+
+#### Scenario: Model without effort variants reported
+- **WHEN** OpenCode reports a model with no selectable effort variants
+- **THEN** the bridge returns that model's option entry without a variants field
 
 #### Scenario: Switch agent
 - **WHEN** a paired client requests a session switch to a different agent
@@ -236,6 +280,10 @@ The bridge SHALL expose the agents (modes) and models currently available to a s
 #### Scenario: Switch model
 - **WHEN** a paired client requests a session switch to a different model
 - **THEN** the bridge applies the switch and the session's model reflects the new value
+
+#### Scenario: Switch model effort variant
+- **WHEN** a paired client requests a session switch to a model with an effort variant
+- **THEN** the bridge applies the model and variant through OpenCode and the session's model reflects the new value including the variant
 
 #### Scenario: Unknown agent or model
 - **WHEN** a client requests a switch to an agent or model that OpenCode does not offer
@@ -378,3 +426,47 @@ When the plugin cannot read its wire contract, activation SHALL fail with a diag
 
 - **WHEN** activation fails because the contract is unreadable
 - **THEN** the bridge does not listen on its port, no sessions are tracked, and OpenCode's own agent behavior is otherwise unchanged
+
+### Requirement: Plugin version reporting
+
+The bridge SHALL report the version of the running plugin package as `pluginVersion` (a
+semantic version string) in the authenticated `/state` snapshot and `/status` response.
+The value SHALL come from the plugin's packaged metadata so it matches the installed
+plugin version. Clients SHALL treat a missing `pluginVersion` as an unknown/outdated
+plugin version for backward compatibility with older plugins.
+
+#### Scenario: Version in state snapshot
+- **WHEN** a paired client requests `/state` from an updated plugin
+- **THEN** the response includes `pluginVersion` equal to the installed plugin version
+
+#### Scenario: Version in status
+- **WHEN** a paired client requests `/status` from an updated plugin
+- **THEN** the response includes `pluginVersion` equal to the installed plugin version
+
+#### Scenario: Older plugin omits the version
+- **WHEN** a client connects to an older plugin whose responses do not include `pluginVersion`
+- **THEN** the response remains valid and the client can detect that the plugin version is unknown
+
+### Requirement: Prompt composition catalogs
+
+The bridge SHALL expose the slash commands, skills, and agents available in OpenCode so a paired client can offer prompt-composition pickers. The catalogs SHALL be returned by an authenticated `GET /prompt-options` request as `{ status, commands, skills, agents }`, where each entry carries a `name` and, when OpenCode provides it, a `description`. Entries SHALL be compact and SHALL NOT include slash command templates, skill content, agent system prompts, or any project file list. The bridge SHALL NOT enumerate or scan project files for this endpoint. When a requested catalog cannot be loaded from OpenCode, the endpoint SHALL still return the catalogs that succeeded instead of failing the whole response.
+
+#### Scenario: Slash commands reported
+- **WHEN** a paired client requests the prompt options and OpenCode reports slash commands
+- **THEN** the response includes each command's name and description
+
+#### Scenario: Skills and agents reported
+- **WHEN** a paired client requests the prompt options and OpenCode reports skills and agents
+- **THEN** the response includes each skill's and agent's name and description
+
+#### Scenario: No project files
+- **WHEN** a paired client requests the prompt options for any session
+- **THEN** the response contains no project file entries and the bridge does not scan the project directory for files
+
+#### Scenario: Partial discovery failure
+- **WHEN** one catalog source fails while other catalogs succeed
+- **THEN** the response reports empty or omitted entries for the failed catalog and still includes the available catalogs
+
+#### Scenario: Unauthorized prompt options
+- **WHEN** a client requests prompt options without a valid token
+- **THEN** the bridge responds `401 Unauthorized` and discloses no catalog data

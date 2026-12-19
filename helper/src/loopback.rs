@@ -106,6 +106,14 @@ impl Loopback {
         Ok(())
     }
 
+    fn refresh_pairing_code(&self, bridge: &BridgeClient) {
+        if let Ok(code) = bridge.pairing_code() {
+            if !code.is_empty() {
+                self.state.lock().unwrap().pairing_code = Some(code);
+            }
+        }
+    }
+
     fn handle(
         &self,
         mut request: Request,
@@ -123,10 +131,14 @@ impl Loopback {
                 respond_text(request, 200, "ok");
             }
             (Method::Get, "/") => {
+                self.refresh_pairing_code(bridge);
                 let html = approval_html(&self.state.lock().unwrap());
                 respond_html(request, 200, html);
             }
             (Method::Get, "/status") => {
+                // The bridge rotates the code after an approved pairing, so read
+                // the current value instead of showing the startup-time cache.
+                self.refresh_pairing_code(bridge);
                 let json = self.state.lock().unwrap().public_json();
                 respond_json(request, 200, json);
             }

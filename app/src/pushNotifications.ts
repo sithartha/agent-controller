@@ -56,7 +56,7 @@ export async function presentNotification(plan: NotificationPlan): Promise<void>
       title: plan.title,
       body: plan.body,
       categoryIdentifier,
-      data: { requestID: plan.requestID ?? null },
+      data: { requestID: plan.requestID ?? null, serverId: plan.serverId ?? null },
     },
     trigger: null,
   })

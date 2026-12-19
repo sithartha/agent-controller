@@ -5,6 +5,7 @@ import {
   closeUrl,
   eventsUrl,
   fetchOptions,
+  fetchPromptOptions,
   fetchState,
   optionsUrl,
   pollPairing,
@@ -14,6 +15,7 @@ import {
   postStart,
   postStop,
   postSwitch,
+  promptOptionsUrl,
   promptUrl,
   resolutionUrl,
   sessionsUrl,
@@ -72,8 +74,13 @@ test("pollPairing surfaces approval and denial", async () => {
 
 test("fetchState throws on 401 and returns snapshots otherwise", async () => {
   await assert.rejects(() => fetchState("http://h:1", "bad", fakeFetch(401, {})), /unauthorized/)
-  const snapshot = await fetchState("http://h:1", "t1", fakeFetch(200, { activeSessionCount: 0, sessions: [] }))
+  const snapshot = await fetchState(
+    "http://h:1",
+    "t1",
+    fakeFetch(200, { activeSessionCount: 0, sessions: [], pluginVersion: "0.1.3" }),
+  )
   assert.equal(snapshot.activeSessionCount, 0)
+  assert.equal(snapshot.pluginVersion, "0.1.3")
 })
 
 test("postResolution returns acceptance", async () => {
@@ -103,6 +110,8 @@ test("lifecycle URL helpers follow the contract", () => {
   assert.equal(stopUrl(base), `${base}/stop`)
   assert.equal(closeUrl(base), `${base}/close`)
   assert.equal(optionsUrl(base), `${base}/options`)
+  assert.equal(promptOptionsUrl(base), `${base}/prompt-options`)
+  assert.equal(promptOptionsUrl(base, "ses 1"), `${base}/prompt-options?sessionID=ses%201`)
   assert.equal(switchUrl(base), `${base}/switch`)
 })
 
@@ -125,6 +134,19 @@ test("postStart posts the chosen agent and model", async () => {
   assert.deepEqual(seen, { agent: "plan", model: { providerID: "deepseek", id: "deepseek-flash" } })
 })
 
+test("postStart posts the chosen model effort variant", async () => {
+  let seen: unknown = null
+  const fetchImpl = (async (_url: string, init: { body?: string }) => {
+    seen = JSON.parse(String(init.body))
+    return { status: 200, ok: true, json: async () => ({ status: "accepted", sessionID: "ses_new" }) }
+  }) as unknown as FetchLike
+  await postStart("http://h:1", "t", undefined, fetchImpl, {
+    agent: "build",
+    model: { providerID: "deepseek", id: "deepseek-flash", variant: "high" },
+  })
+  assert.deepEqual(seen, { agent: "build", model: { providerID: "deepseek", id: "deepseek-flash", variant: "high" } })
+})
+
 test("postStop and postClose report ok", async () => {
   const ok = (async () => ({ status: 200, ok: true, json: async () => ({}) })) as unknown as FetchLike
   assert.equal(await postStop("http://h:1", "t", "ses_1", ok), true)
@@ -143,6 +165,51 @@ test("fetchOptions returns the discovered agents and models", async () => {
   })
 })
 
+test("fetchOptions preserves model effort variants", async () => {
+  const fetchImpl = (async () => ({
+    status: 200,
+    ok: true,
+    json: async () => ({
+      agents: ["build"],
+      models: [
+        { providerID: "deepseek", id: "deepseek-flash", variants: ["none", "low", "high", "max"] },
+        { providerID: "plain", id: "plain" },
+      ],
+    }),
+  })) as unknown as FetchLike
+  const options = await fetchOptions("http://h:1", "t", fetchImpl)
+  assert.deepEqual(options.models[0].variants, ["none", "low", "high", "max"])
+  assert.equal("variants" in options.models[1], false)
+})
+
+test("fetchPromptOptions returns compact command, skill, and agent catalogs", async () => {
+  let seen: { url: string; auth?: string } | null = null
+  const fetchImpl = (async (url: string, init?: { headers?: Record<string, string> }) => {
+    seen = { url, auth: init?.headers?.Authorization }
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({
+        commands: [{ name: "review", description: "Review changes", template: "hidden" }],
+        skills: [{ name: "graphify", description: "Explore code", content: "hidden" }],
+        agents: [{ name: "plan", description: "Read-only planning" }, { name: "build" }],
+      }),
+    }
+  }) as unknown as FetchLike
+  const result = await fetchPromptOptions("http://h:1", "t", "ses_1", fetchImpl)
+  assert.deepEqual(seen, { url: "http://h:1/prompt-options?sessionID=ses_1", auth: "Bearer t" })
+  assert.deepEqual(result, {
+    commands: [{ name: "review", description: "Review changes" }],
+    skills: [{ name: "graphify", description: "Explore code" }],
+    agents: [{ name: "plan", description: "Read-only planning" }, { name: "build" }],
+  })
+})
+
+test("fetchPromptOptions rejects on unauthorized and failed responses", async () => {
+  await assert.rejects(() => fetchPromptOptions("http://h:1", "bad", undefined, fakeFetch(401, {})), /unauthorized/)
+  await assert.rejects(() => fetchPromptOptions("http://h:1", "t", undefined, fakeFetch(409, {})), /prompt-options 409/)
+})
+
 test("postSwitch posts the target", async () => {
   let seen: unknown = null
   const fetchImpl = (async (url: string, init: { body?: string }) => {
@@ -151,4 +218,26 @@ test("postSwitch posts the target", async () => {
   }) as unknown as FetchLike
   assert.equal(await postSwitch("http://h:1", "t", "ses_1", { agent: "plan" }, fetchImpl), true)
   assert.deepEqual(seen, { url: "http://h:1/switch", body: { sessionID: "ses_1", agent: "plan" } })
+})
+
+test("postSwitch posts a model effort variant", async () => {
+  let seen: unknown = null
+  const fetchImpl = (async (url: string, init: { body?: string }) => {
+    seen = { url, body: JSON.parse(String(init.body)) }
+    return { status: 200, ok: true, json: async () => ({}) }
+  }) as unknown as FetchLike
+  assert.equal(
+    await postSwitch(
+      "http://h:1",
+      "t",
+      "ses_1",
+      { model: { providerID: "deepseek", id: "deepseek-flash", variant: "high" } },
+      fetchImpl,
+    ),
+    true,
+  )
+  assert.deepEqual(seen, {
+    url: "http://h:1/switch",
+    body: { sessionID: "ses_1", model: { providerID: "deepseek", id: "deepseek-flash", variant: "high" } },
+  })
 })

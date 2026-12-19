@@ -25,6 +25,8 @@ export interface Snapshot {
   activeSessionCount: number
   sessions: Session[]
   pending?: PendingRequest[]
+  /** Version of the plugin serving the bridge; absent on older plugins. */
+  pluginVersion?: string
 }
 
 /** A single answer option, as carried on the wire (objects) or tolerated as a string. */
@@ -149,12 +151,30 @@ function normalizePending(request: PendingRequest): PendingRequest {
   }
 }
 
-export function stateFromSnapshot(snapshot: Snapshot): AppState {
+export function stateFromSnapshot(snapshot: Snapshot, previous?: AppState | null): AppState {
   const sessions: Record<string, Session> = {}
   for (const session of snapshot.sessions) {
+    const incomingHistory = Array.isArray(session.activityHistory)
+      ? session.activityHistory.map((item) => String(item)).filter(Boolean)
+      : []
+    const previousHistory = previous?.sessions?.[session.id]?.activityHistory ?? []
+    const lastActivity = session.lastActivity || ""
+    let activityHistory: string[]
+    if (incomingHistory.length > 0) {
+      activityHistory = incomingHistory.slice(-MAX_ACTIVITY_HISTORY)
+    } else if (previousHistory.length > 0) {
+      activityHistory = previousHistory.slice(-MAX_ACTIVITY_HISTORY)
+      const isToolName = Boolean(session.currentTool && lastActivity === session.currentTool)
+      if (lastActivity && !isToolName && activityHistory[activityHistory.length - 1] !== lastActivity) {
+        activityHistory = [...activityHistory, lastActivity].slice(-MAX_ACTIVITY_HISTORY)
+      }
+    } else {
+      activityHistory = lastActivity ? splitActivity(lastActivity) : []
+    }
     sessions[session.id] = {
       ...session,
-      activityHistory: session.activityHistory ?? (session.lastActivity ? splitActivity(session.lastActivity) : []),
+      lastActivity: lastActivity || activityHistory[activityHistory.length - 1] || "",
+      activityHistory,
       toolLines: Array.isArray(session.toolLines) ? session.toolLines.slice(-MAX_TOOL_LINES) : undefined,
     }
   }
@@ -221,7 +241,11 @@ function nextHistory(session: Session, incoming: string): string[] {
   const current = session.activityHistory ?? (session.lastActivity ? splitActivity(session.lastActivity) : [])
   if (!incoming) return current
   const existing = session.lastActivity
-  if (existing && incoming.includes(existing)) return splitActivity(incoming).slice(-MAX_ACTIVITY_HISTORY)
+  if (existing && incoming.includes(existing)) {
+    const combined = splitActivity(incoming)
+    return combined.length > 1 ? combined.slice(-MAX_ACTIVITY_HISTORY) : current
+  }
+  if (current[current.length - 1] === incoming) return current
   return [...current, incoming].slice(-MAX_ACTIVITY_HISTORY)
 }
 
@@ -269,7 +293,15 @@ export function applyEvent(state: AppState, event: ActivityEvent): AppState {
     case "tool.started": {
       if (sessions[sessionID!]) {
         const session = sessions[sessionID!]
-        sessions[sessionID!] = { ...session, phase: "running", currentTool: String(data.tool ?? ""), lastActivity: String(data.tool ?? ""), toolLines: undefined, shellCommand: String(data.tool ?? "") === "shell" ? toolCommand(data.input != null ? String(data.input) : "") : undefined, shells: (session.shells ?? 0) + 1, updatedAt: Date.now() }
+        sessions[sessionID!] = {
+          ...session,
+          phase: "running",
+          currentTool: String(data.tool ?? ""),
+          toolLines: undefined,
+          shellCommand: String(data.tool ?? "") === "shell" ? toolCommand(data.input != null ? String(data.input) : "") : undefined,
+          shells: (session.shells ?? 0) + 1,
+          updatedAt: Date.now(),
+        }
       }
       break
     }

@@ -135,6 +135,21 @@ export function DemoScreen({
     setState((prev) => applyEvent(prev, { type: "prompt.submitted", data: { sessionID, text } }))
   }
 
+  const loadPromptOptions = async () => ({
+    commands: [
+      { name: "review", description: "Review changes" },
+      { name: "init", description: "Guided AGENTS.md setup" },
+    ],
+    skills: [
+      { name: "graphify", description: "Explore code and relationships" },
+      { name: "animate", description: "Build an animation from scratch" },
+    ],
+    agents: [
+      { name: "build", description: "The default agent" },
+      { name: "plan", description: "Read-only planning agent" },
+    ],
+  })
+
   const switchAgent = (agent: string) => {
     const target = switcher
     if (!target) return
@@ -142,10 +157,11 @@ export function DemoScreen({
     setSwitcher(null)
   }
 
-  const switchModel = (model: { providerID: string; id: string }) => {
+  const switchModel = (model: { providerID: string; id: string; variant?: string }) => {
     const target = switcher
     if (!target) return
-    setState((prev) => applyEvent(prev, { type: "session.updated", data: { sessionID: target.id, model } }))
+    const value = `${model.providerID}/${model.id}${model.variant ? `#${model.variant}` : ""}`
+    setState((prev) => applyEvent(prev, { type: "session.updated", data: { sessionID: target.id, model: value } }))
     setSwitcher(null)
   }
 
@@ -200,6 +216,7 @@ export function DemoScreen({
               onStop={stopOne}
               onClose={closeOne}
               onSendPrompt={promptOne}
+              onLoadPromptOptions={loadPromptOptions}
               onOpenSwitcher={(value) => setSwitcher(value)}
             />
           </FadeIn>
@@ -210,8 +227,8 @@ export function DemoScreen({
         visible={switcher !== null}
         agents={["build", "plan"]}
         models={[
-          { providerID: "deepseek", id: "deepseek-flash" },
-          { providerID: "anthropic", id: "claude" },
+          { providerID: "deepseek", id: "deepseek-flash", variants: ["none", "low", "high", "max"] },
+          { providerID: "anthropic", id: "claude", variants: ["low", "medium", "high"] },
           { providerID: "openai", id: "gpt-5" },
         ]}
         currentAgent={switcher?.agent}

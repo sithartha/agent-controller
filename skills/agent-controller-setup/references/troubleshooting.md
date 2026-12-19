@@ -59,6 +59,20 @@ plugin versions `0.1.0` and `0.1.1` shipped without their bundled contract.
 4. If the repair refuses because the archive is incomplete, report the release asset as
    broken instead of improvising a manual fix.
 
+## App warns that the plugin is outdated
+
+The phone app compares the plugin version reported by the bridge with the version the app
+requires; mismatched versions can cause errors. Update the plugin in place from the app's
+compatibility row (pairing is preserved):
+
+```bash
+scripts/install-plugin.sh --app-version <app-version> --plugin-version <required-version> --force
+```
+
+Restart OpenCode afterwards; the warning clears once the app reconnects and sees a
+compatible plugin version. If the app's **Ask agent to update** button was used, this is
+the same procedure the agent should follow via the `agent-controller-setup` skill.
+
 ## Pairing was revoked
 
 The app reports that re-pairing is required. Approve a new pairing on the computer. Do

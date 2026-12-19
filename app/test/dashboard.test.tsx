@@ -1,12 +1,13 @@
-import { fireEvent, render } from "@testing-library/react-native"
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
+import * as Clipboard from "expo-clipboard"
 import { Linking, View } from "react-native"
-import { BrandMark, CompactHero, CompactSessionCard, ConfirmModal, GradientButton, HeroCard, LinkText, ManualConnectModal, MultiQuestionForm, NeedsAttentionCard, PairingCodeModal, PreviewScreen, SessionCard, SessionGrid, SessionsLayoutToggle, SwitcherModal } from "../src/components"
+import { AddServerModal, BrandMark, CompactHero, CompactSessionCard, ConfirmModal, GradientButton, HeroCard, InlineInput, LinkText, ManualConnectModal, MultiQuestionForm, NeedsAttentionCard, PairingCodeModal, PluginUpdateWarning, PreviewScreen, RenameServerModal, SessionCard, SessionGrid, SessionsLayoutToggle, SwitcherModal } from "../src/components"
 import { DemoScreen } from "../src/DemoScreen"
 import { ThemeMark } from "../src/themeMark"
 import { ScreenBackdrop, TERMINAL_AC_ART } from "../src/terminalArt"
 import { GlowDot } from "../src/ui"
 import { createStyles } from "../src/styles"
-import { resolveTheme } from "../src/theme"
+import { SKINS, resolveTheme } from "../src/theme"
 import type { PendingRequest, Session } from "../src/events"
 import { avatarColor } from "../src/avatar"
 
@@ -38,6 +39,25 @@ describe("BrandMark", () => {
 
     const mark = await render(<ThemeMark theme={lightTheme} />)
     expect(mark.getByText("AC")).toBeTruthy()
+  })
+})
+
+describe("theme shell output styles", () => {
+  it("defines readable shell output styles in every theme", () => {
+    for (const skin of SKINS) {
+      for (const option of skin.options) {
+        const theme = resolveTheme(skin.id, option.id)
+        const themeStyles = createStyles(theme)
+        expect(themeStyles.toolOutput).toBeTruthy()
+        expect(themeStyles.toolOutputLine.fontFamily).toBeTruthy()
+        expect(themeStyles.toolOutputLine.color).toBe(theme.badgeText)
+        expect(themeStyles.toolOutputCommand.color).toBe(theme.badgeText)
+        expect(themeStyles.toolOutput.backgroundColor).toBe(theme.badgeBg)
+        expect(themeStyles.compactCardRow).toBeTruthy()
+        expect(themeStyles.compactCardBody).toBeTruthy()
+        expect(themeStyles.settingsGroup).toBeTruthy()
+      }
+    }
   })
 })
 
@@ -139,6 +159,50 @@ describe("SessionCard", () => {
     expect(getByTestId("tool-output")).toBeTruthy()
     expect(getByText("PASS a")).toBeTruthy()
     expect(getByText("Tests: 2 passed")).toBeTruthy()
+  })
+
+  it("shows shell output with readable theme tokens in dark HUD themes", async () => {
+    const hudTheme = resolveTheme("evangelion", "unit01")
+    const hudStyles = createStyles(hudTheme)
+    const { getByText, getByTestId } = await render(
+      <SessionCard
+        session={session({ currentTool: "shell", shellCommand: "npm test", toolLines: ["PASS a"] })}
+        requests={[]}
+        resolve={jest.fn()}
+        theme={hudTheme}
+        styles={hudStyles}
+      />,
+    )
+    expect(getByText("$ npm test")).toBeTruthy()
+    expect(getByText("PASS a")).toBeTruthy()
+    expect(getByTestId("tool-output")).toBeTruthy()
+    expect(hudStyles.toolOutput.backgroundColor).toBe(hudTheme.badgeBg)
+    expect(hudStyles.toolOutputLine.color).toBe(hudTheme.badgeText)
+    expect(hudStyles.toolOutputCommand.color).toBe(hudTheme.badgeText)
+  })
+
+  it("keeps earlier messages accessible while a shell runs and shows the new message after", async () => {
+    const { getByText, queryByText, getByTestId } = await render(
+      <SessionCard
+        session={session({
+          currentTool: "shell",
+          shellCommand: "npm test",
+          toolLines: ["PASS"],
+          lastActivity: "Third",
+          activityHistory: ["First", "Second", "Third"],
+        })}
+        requests={[]}
+        resolve={jest.fn()}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    expect(getByText("Third")).toBeTruthy()
+    expect(getByTestId("tool-output")).toBeTruthy()
+    expect(queryByText("First")).toBeNull()
+    await fireEvent.press(getByText("show earlier (2)"))
+    expect(getByText("First")).toBeTruthy()
+    expect(getByText("Second")).toBeTruthy()
   })
 
   it("shows the latest message and reveals earlier ones", async () => {
@@ -283,6 +347,152 @@ describe("NeedsAttentionCard", () => {
   })
 })
 
+describe("PluginUpdateWarning", () => {
+  it("shows required and detected versions, the mismatch warning, and invokes both actions", async () => {
+    const onAskAgent = jest.fn()
+    const onDismiss = jest.fn()
+    const { getByText, getByLabelText } = await render(
+      <PluginUpdateWarning
+        requiredVersion="0.1.3"
+        installedVersion="0.1.2"
+        updateState={{ status: "idle" }}
+        onAskAgent={onAskAgent}
+        onDismiss={onDismiss}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    expect(getByText("OpenCode plugin needs update")).toBeTruthy()
+    expect(getByText(/Required plugin version: 0\.1\.3/)).toBeTruthy()
+    expect(getByText(/Detected: 0\.1\.2/)).toBeTruthy()
+    expect(getByText(/Version mismatch may cause errors/)).toBeTruthy()
+    await fireEvent.press(getByLabelText("Ask agent to update plugin"))
+    expect(onAskAgent).toHaveBeenCalled()
+    await fireEvent.press(getByLabelText("I'll update myself"))
+    expect(onDismiss).toHaveBeenCalled()
+  })
+
+  it("shows unknown detected version, sent feedback, and errors", async () => {
+    const { getByText, rerender } = await render(
+      <PluginUpdateWarning
+        requiredVersion="0.1.3"
+        installedVersion={null}
+        updateState={{ status: "sent" }}
+        onAskAgent={() => {}}
+        onDismiss={() => {}}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    expect(getByText(/Detected version: unknown/)).toBeTruthy()
+    expect(getByText("Asked the agent to update the plugin.")).toBeTruthy()
+    await rerender(
+      <PluginUpdateWarning
+        requiredVersion="0.1.3"
+        installedVersion="0.1.2"
+        updateState={{ status: "error", error: "Could not ask the agent to update the plugin." }}
+        onAskAgent={() => {}}
+        onDismiss={() => {}}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    expect(getByText("Could not ask the agent to update the plugin.")).toBeTruthy()
+  })
+})
+
+describe("Prompt composer pickers", () => {
+  const promptOptions = {
+    commands: [
+      { name: "review", description: "Review changes" },
+      { name: "init", description: "Guided setup" },
+    ],
+    skills: [{ name: "graphify", description: "Explore code" }],
+    agents: [{ name: "plan", description: "Read-only planning" }],
+  }
+
+  it("shows square / and @ buttons and inserts a selected slash command", async () => {
+    const loadPromptOptions = jest.fn(async () => promptOptions)
+    const onSubmit = jest.fn()
+    const { getByLabelText, getByText } = await render(
+      <InlineInput
+        placeholder="Send a prompt"
+        onSubmit={onSubmit}
+        styles={styles}
+        theme={lightTheme}
+        loadPromptOptions={loadPromptOptions}
+      />,
+    )
+    expect(getByLabelText("Slash commands")).toBeTruthy()
+    expect(getByLabelText("Mentions")).toBeTruthy()
+    expect(getByLabelText("Send")).toBeTruthy()
+    await fireEvent.changeText(getByLabelText("Send a prompt"), "please check")
+    await fireEvent.press(getByLabelText("Slash commands"))
+    expect(getByText("Review changes")).toBeTruthy()
+    await fireEvent.press(getByText("review"))
+    expect(getByLabelText("Send a prompt").props.value).toBe("please check /review ")
+  })
+
+  it("lists skills and agents under mentions and inserts @name", async () => {
+    const loadPromptOptions = jest.fn(async () => promptOptions)
+    const { getByLabelText, getByText } = await render(
+      <InlineInput
+        placeholder="Send a prompt"
+        onSubmit={() => {}}
+        styles={styles}
+        theme={lightTheme}
+        loadPromptOptions={loadPromptOptions}
+      />,
+    )
+    await fireEvent.press(getByLabelText("Mentions"))
+    expect(getByText("Skills")).toBeTruthy()
+    expect(getByText("Agents")).toBeTruthy()
+    expect(getByText("Explore code")).toBeTruthy()
+    expect(getByText("Read-only planning")).toBeTruthy()
+    await fireEvent.press(getByText("graphify"))
+    expect(getByLabelText("Send a prompt").props.value).toBe("@graphify ")
+  })
+
+  it("shows loading and failure states without clearing the prompt", async () => {
+    let rejectLoader: (error: Error) => void = () => {}
+    const loadPromptOptions = jest.fn(
+      () =>
+        new Promise<typeof promptOptions>((_resolve, reject) => {
+          rejectLoader = reject
+        }),
+    )
+    const { getByLabelText, getByText, queryByText } = await render(
+      <InlineInput
+        placeholder="Send a prompt"
+        onSubmit={() => {}}
+        styles={styles}
+        theme={lightTheme}
+        loadPromptOptions={loadPromptOptions}
+      />,
+    )
+    await fireEvent.changeText(getByLabelText("Send a prompt"), "keep me")
+    await fireEvent.press(getByLabelText("Slash commands"))
+    expect(getByText("Loading…")).toBeTruthy()
+    rejectLoader(new Error("nope"))
+    await waitFor(() => expect(queryByText("Couldn't load options")).toBeTruthy())
+    expect(getByLabelText("Send a prompt").props.value).toBe("keep me")
+  })
+
+  it("keeps picker buttons off free-form question answers", async () => {
+    const { queryByLabelText } = await render(
+      <SessionCard
+        session={session({ phase: "waiting-answer", currentTool: null })}
+        requests={[{ requestID: "q1", sessionID: "s1", kind: "question", title: "Custom?", options: [], allowFreeform: true }]}
+        resolve={jest.fn()}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    expect(queryByLabelText("Slash commands")).toBeNull()
+    expect(queryByLabelText("Mentions")).toBeNull()
+  })
+})
+
 describe("PendingActions free-form", () => {
   it("submits typed text for a custom question", async () => {
     const resolve = jest.fn()
@@ -319,14 +529,42 @@ describe("inactive session", () => {
     expect(onSendPrompt).toHaveBeenCalledWith("s1", "continue please")
   })
 
-  it("opens the full message in a modal", async () => {
+  it("opens the full message in a modal and copies it with animated confirmation", async () => {
     const long = "A".repeat(200)
+    const setStringAsync = Clipboard.setStringAsync as jest.Mock
+    setStringAsync.mockClear()
+    setStringAsync.mockResolvedValueOnce(true)
     const { getByText, getByLabelText } = await render(
       <SessionCard session={session({ lastActivity: long })} requests={[]} resolve={jest.fn()} theme={lightTheme} styles={styles} />,
     )
     await fireEvent.press(getByLabelText("Read full message"))
     expect(getByText("Message")).toBeTruthy()
     expect(getByText("Close")).toBeTruthy()
+    expect(getByLabelText("Copy message")).toBeTruthy()
+    await fireEvent.press(getByLabelText("Copy message"))
+    await waitFor(() => expect(setStringAsync).toHaveBeenCalledWith(long))
+    expect(getByText("Copied")).toBeTruthy()
+    expect(getByText("Copied to clipboard")).toBeTruthy()
+    expect(getByText("Message")).toBeTruthy()
+    await act(async () => {
+      jest.advanceTimersByTime(1600)
+    })
+    expect(getByText("Copy")).toBeTruthy()
+  })
+
+  it("reports a clipboard failure without closing the message", async () => {
+    const long = "B".repeat(120)
+    const setStringAsync = Clipboard.setStringAsync as jest.Mock
+    setStringAsync.mockClear()
+    setStringAsync.mockRejectedValueOnce(new Error("denied"))
+    const { getByText, getByLabelText } = await render(
+      <SessionCard session={session({ lastActivity: long })} requests={[]} resolve={jest.fn()} theme={lightTheme} styles={styles} />,
+    )
+    await fireEvent.press(getByLabelText("Read full message"))
+    await fireEvent.press(getByLabelText("Copy message"))
+    expect(await waitFor(() => getByText("Couldn't copy message."))).toBeTruthy()
+    expect(getByText("Message")).toBeTruthy()
+    expect(getByLabelText("Copy message")).toBeTruthy()
   })
 })
 
@@ -477,6 +715,47 @@ describe("SwitcherModal", () => {
     await fireEvent.press(getByText("deepseek/deepseek-flash"))
     expect(onSelectModel).toHaveBeenCalledWith({ providerID: "deepseek", id: "deepseek-flash" })
   })
+
+  it("offers effort variants when the selected model reports them", async () => {
+    const onSelectModel = jest.fn()
+    const { getByLabelText, getByText, queryByText } = await render(
+      <SwitcherModal
+        visible
+        agents={["build"]}
+        models={[{ providerID: "deepseek", id: "deepseek-flash", variants: ["none", "low", "high"] }]}
+        onSelectAgent={() => {}}
+        onSelectModel={onSelectModel}
+        onClose={() => {}}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    await fireEvent.press(getByText("deepseek/deepseek-flash"))
+    expect(onSelectModel).not.toHaveBeenCalled()
+    expect(getByText("High")).toBeTruthy()
+    expect(queryByText("Max")).toBeNull()
+    await fireEvent.press(getByText("High"))
+    expect(onSelectModel).toHaveBeenCalledWith({ providerID: "deepseek", id: "deepseek-flash", variant: "high" })
+  })
+
+  it("marks the current model effort as selected", async () => {
+    const { getByLabelText, getByText } = await render(
+      <SwitcherModal
+        visible
+        agents={["build"]}
+        models={[{ providerID: "deepseek", id: "deepseek-flash", variants: ["low", "high"] }]}
+        currentModel="deepseek/deepseek-flash#high"
+        onSelectAgent={() => {}}
+        onSelectModel={() => {}}
+        onClose={() => {}}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    await fireEvent.press(getByText("deepseek/deepseek-flash"))
+    expect(getByLabelText("deepseek/deepseek-flash High").props.accessibilityState).toEqual({ selected: true })
+    expect(getByLabelText("deepseek/deepseek-flash Low").props.accessibilityState).toEqual({ selected: false })
+  })
 })
 
 describe("DemoScreen controls", () => {
@@ -494,16 +773,84 @@ describe("DemoScreen controls", () => {
   })
 })
 
-describe("ManualConnectModal", () => {
-  it("passes the address and port to onConnect", async () => {
-    const onConnect = jest.fn()
+describe("RenameServerModal", () => {
+  it("renames a server with the entered name and rejects an empty one", async () => {
+    const onSave = jest.fn()
     const { getByLabelText, getByText } = await render(
+      <RenameServerModal
+        visible
+        name="192.168.1.11"
+        host="192.168.1.11"
+        onSave={onSave}
+        onClose={() => {}}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    await fireEvent.changeText(getByLabelText("Server name"), "   ")
+    await fireEvent.press(getByLabelText("Save server name"))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(getByText("Enter a server name.")).toBeTruthy()
+    await fireEvent.changeText(getByLabelText("Server name"), "MacBook")
+    await fireEvent.press(getByLabelText("Save server name"))
+    expect(onSave).toHaveBeenCalledWith("MacBook")
+  })
+})
+
+describe("AddServerModal", () => {
+  it("adds a headless server by address with code and shows guidance", async () => {
+    const onAdd = jest.fn()
+    const { getByLabelText, getByText } = await render(
+      <AddServerModal
+        visible
+        state={{ status: "idle" }}
+        onAdd={onAdd}
+        onDiscover={async () => null}
+        onClose={() => {}}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    expect(getByText(/Headless server/)).toBeTruthy()
+    expect(getByText("agent-controller-helper --pair-code")).toBeTruthy()
+    expect(() => getByLabelText("Server port")).toThrow()
+    expect(() => getByLabelText("Copy SSH command to approve pairing")).toThrow()
+    await fireEvent.changeText(getByLabelText("Server name"), "Raspberry Pi")
+    await fireEvent.changeText(getByLabelText("Server address"), "192.168.1.204")
+    await fireEvent.press(getByLabelText("Copy helper pairing command"))
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith("agent-controller-helper --pair-code")
+    await fireEvent.changeText(getByLabelText("Pairing code"), "123456")
+    await fireEvent.press(getByLabelText("Add server"))
+    expect(onAdd).toHaveBeenCalledWith({ host: "192.168.1.204", port: 38963, name: "Raspberry Pi", code: "123456" })
+  })
+
+  it("shows a waiting state while pairing is pending", async () => {
+    const { getByText } = await render(
+      <AddServerModal
+        visible
+        state={{ status: "pairing", message: "Waiting for approval on the server…" }}
+        onAdd={() => {}}
+        onDiscover={async () => null}
+        onClose={() => {}}
+        theme={lightTheme}
+        styles={styles}
+      />,
+    )
+    expect(getByText("Waiting for approval on the server…")).toBeTruthy()
+    expect(getByText("Waiting…")).toBeTruthy()
+  })
+})
+
+describe("ManualConnectModal", () => {
+  it("passes the address and default port to onConnect without showing a port field", async () => {
+    const onConnect = jest.fn()
+    const { getByLabelText, getByText, queryByLabelText } = await render(
       <ManualConnectModal visible onConnect={onConnect} onClose={() => {}} theme={lightTheme} styles={styles} />,
     )
+    expect(queryByLabelText("Port")).toBeNull()
     await fireEvent.changeText(getByLabelText("Address"), "192.168.1.10")
-    await fireEvent.changeText(getByLabelText("Port"), "4000")
     await fireEvent.press(getByText("Connect"))
-    expect(onConnect).toHaveBeenCalledWith("192.168.1.10", "4000")
+    expect(onConnect).toHaveBeenCalledWith("192.168.1.10", "38963")
   })
 })
 
@@ -514,9 +861,18 @@ describe("PairingCodeModal", () => {
       <PairingCodeModal visible error="Incorrect code" onSubmit={onSubmit} onCancel={() => {}} theme={lightTheme} styles={styles} />,
     )
     expect(getByText("Incorrect code")).toBeTruthy()
+    expect(getByText(/headless server run agent-controller-helper --pair-code/)).toBeTruthy()
     await fireEvent.changeText(getByLabelText("Pairing code"), "123456")
     await fireEvent.press(getByText("Pair"))
     expect(onSubmit).toHaveBeenCalledWith("123456")
+  })
+
+  it("shows a waiting state while approval is pending", async () => {
+    const { getByText } = await render(
+      <PairingCodeModal visible busy onSubmit={() => {}} onCancel={() => {}} theme={lightTheme} styles={styles} />,
+    )
+    expect(getByText("Waiting for approval on the server…")).toBeTruthy()
+    expect(getByText("Waiting…")).toBeTruthy()
   })
 })
 
@@ -610,10 +966,10 @@ describe("Classic OS window chrome", () => {
 
   it("shows the directory as a path", async () => {
     const os = resolveTheme("classic-os", "blue")
-    const { getByText } = await render(
+    const { getByTestId } = await render(
       <SessionCard session={session()} requests={[]} resolve={jest.fn()} theme={os} styles={createStyles(os)} />,
     )
-    expect(getByText("📁")).toBeTruthy()
+    expect(getByTestId("os-folder-icon")).toBeTruthy()
   })
 })
 
@@ -845,7 +1201,7 @@ describe("Terminal theme", () => {
     const { getByText } = await render(
       <HeroCard agg={{ total: 3, running: 2, waitingApproval: 1, waitingAnswer: 0, stopped: 1 }} theme={terminalLight} styles={createStyles(terminalLight)} />,
     )
-    expect(getByText("+-- open-island --+")).toBeTruthy()
+    expect(getByText("+-- agent-controller --+")).toBeTruthy()
     expect(getByText("$ status --needs-you")).toBeTruthy()
     expect(getByText("[ needs you ]")).toBeTruthy()
     expect(getByText("1")).toBeTruthy()

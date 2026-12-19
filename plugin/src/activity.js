@@ -8,11 +8,21 @@ const MAX_RESOLVED = 5000
 const MAX_ACTIVITY = 4000
 // The phone shows a live block with the tail of the running shell command.
 const MAX_TOOL_LINES = 5
+// Keep the same bounded recent-message window the phone card uses.
+const MAX_ACTIVITY_HISTORY = 5
 
 function appendActivity(existing, next) {
   if (!existing) return next
   const combined = `${existing}\n\n${next}`
   return combined.length > MAX_ACTIVITY ? combined.slice(combined.length - MAX_ACTIVITY) : combined
+}
+
+function appendActivityHistory(existing, text) {
+  const next = String(text ?? "")
+  const history = Array.isArray(existing) ? [...existing] : []
+  if (!next) return history
+  if (history[history.length - 1] !== next) history.push(next)
+  return history.slice(-MAX_ACTIVITY_HISTORY)
 }
 
 function ev(type, data) {
@@ -32,7 +42,7 @@ function permissionSummary(payload) {
 }
 
 /** Normalize an OpenCode model ref to "provider/id" (with "#variant" when not default). */
-function normalizeModel(model) {
+export function normalizeModel(model) {
   if (!model || typeof model !== "object") return ""
   const provider = model.providerID || model.provider || ""
   const id = model.id || model.modelID || ""
@@ -155,6 +165,7 @@ export class ActivityModel {
         phase: "running",
         currentTool: null,
         lastActivity: "",
+        activityHistory: [],
         subagents: 0,
         shells: 0,
         updatedAt: Date.now(),
@@ -173,7 +184,10 @@ export class ActivityModel {
   snapshot() {
     return {
       activeSessionCount: this.activeSessionCount(),
-      sessions: [...this.sessions.values()].map((session) => ({ ...session })),
+      sessions: [...this.sessions.values()].map((session) => ({
+        ...session,
+        activityHistory: Array.isArray(session.activityHistory) ? session.activityHistory.slice() : [],
+      })),
       pending: [...this.pending.entries()].map(([requestID, pending]) => ({
         requestID,
         sessionID: pending.sessionID,
@@ -262,6 +276,7 @@ export class ActivityModel {
           phase: "running",
           currentTool: null,
           lastActivity: "Session started",
+          activityHistory: [],
           subagents: 0,
           shells: 0,
           updatedAt: Date.now(),
@@ -443,8 +458,10 @@ export class ActivityModel {
         if (session && payload.text) {
           const text = String(payload.text)
           // While a question is unanswered, keep the text the user is reading:
-          // append the new text instead of replacing it.
+          // append the new text instead of replacing it. The bounded history is
+          // independent of the combined display text so earlier messages survive.
           session.lastActivity = this.questionPending(root) ? appendActivity(session.lastActivity, text) : text
+          session.activityHistory = appendActivityHistory(session.activityHistory, text)
           session.updatedAt = Date.now()
           out.push(ev("session.activity", { sessionID: root, text: session.lastActivity }))
         }
@@ -474,7 +491,8 @@ export class ActivityModel {
         const session = this.ensureSession(root)
         if (session) {
           session.currentTool = name
-          session.lastActivity = name
+          // A tool call updates tool state only; earlier agent messages and
+          // activity history must stay readable while the tool runs.
           session.phase = "running"
           session.shells = (session.shells || 0) + 1
           // The previous command's output belongs to the previous tool call.

@@ -1,19 +1,25 @@
 import { StatusBar } from "expo-status-bar"
 import Constants from "expo-constants"
 import * as Clipboard from "expo-clipboard"
+import * as Notifications from "expo-notifications"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Animated, Dimensions, Keyboard, KeyboardAvoidingView, LayoutAnimation, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, TouchableOpacity, UIManager, useColorScheme, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
+import { Animated, Dimensions, Keyboard, KeyboardAvoidingView, LayoutAnimation, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, TouchableOpacity, UIManager, useColorScheme, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
 import { LinearGradient } from "expo-linear-gradient"
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useBridge } from "./src/useBridge"
+import { useServerManager } from "./src/useServerManager"
+import type { ServerProfile } from "./src/serverProfiles"
+import type { ConnectionStatus } from "./src/connection"
+import type { ModelRef, SessionOptions } from "./src/bridgeClient"
 import { orderSessions, type PendingRequest, type Session } from "./src/events"
 import { sessionPresentation, toggleExpanded, type SessionLayout } from "./src/layout"
 import { aggregate } from "./src/aggregate"
-import { readableInk, resolveTheme, SKINS, skinDef, themeSelection, type SkinId } from "./src/theme"
-import { createStyles } from "./src/styles"
+import { readableInk, resolveTheme, SKINS, skinDef, themeSelection, type SkinId, type Theme, type ThemeOption } from "./src/theme"
+import { createStyles, type Styles } from "./src/styles"
 import { liveActivity } from "./src/liveActivity"
 import { joinHostPort } from "./src/manualConnect"
-import { CompactHero, CompactSessionCard, ConfirmModal, GradientButton, HeroCard, ManualConnectModal, NeedsAttentionCard, PairingCodeModal, PreviewScreen, SessionCard, SessionGrid, SessionsLayoutToggle, SwitcherModal } from "./src/components"
+import { AddServerModal, CompactHero, CompactSessionCard, ConfirmModal, GradientButton, HeroCard, ManualConnectModal, NeedsAttentionCard, PairingCodeModal, PluginUpdateWarning, PreviewScreen, RenameServerModal, SessionCard, SessionGrid, SessionsLayoutToggle, SwitcherModal } from "./src/components"
+import { REQUIRED_PLUGIN_VERSION, shouldShowPluginUpdateWarning } from "./src/pluginVersion"
 import { ThemeMark } from "./src/themeMark"
 import { ScreenBackdrop } from "./src/terminalArt"
 import { DemoScreen } from "./src/DemoScreen"
@@ -74,12 +80,190 @@ function MeasuredCard({
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppScreen />
+      <AppRoot />
     </SafeAreaProvider>
   )
 }
 
-function AppScreen() {
+type ServerSummary = { status: ConnectionStatus; attention: number; skin: SkinId; themeOption: ThemeOption }
+
+function ServerChip({
+  name,
+  status,
+  attention,
+  skin,
+  option,
+  active,
+  systemScheme,
+  fallbackTheme,
+  fallbackStyles,
+  onPress,
+}: {
+  name: string
+  status: ConnectionStatus
+  attention: number
+  skin?: SkinId
+  option?: ThemeOption
+  active?: boolean
+  systemScheme?: string | null
+  fallbackTheme: Theme
+  fallbackStyles: Styles
+  onPress?: () => void
+}) {
+  const resolved = useMemo(() => {
+    if (!skin) return { theme: fallbackTheme, styles: fallbackStyles }
+    const theme = resolveTheme(skin, option, systemScheme)
+    return { theme, styles: createStyles(theme) }
+  }, [fallbackTheme, fallbackStyles, option, skin, systemScheme])
+  const theme = resolved.theme
+  const chipStyles = resolved.styles
+  const label = status === "discovering" ? "Searching" : connectionLabel(status)
+  const dot = status === "connected" ? theme.allow : status === "disconnected" ? theme.deny : "#3b82f6"
+  const border = attention > 0 ? theme.permissionBorder[0] : active ? theme.accent : theme.border
+  return (
+    <PressableScale
+      onPress={onPress}
+      accessibilityLabel={`${name}: ${label}, ${attention} ${attention === 1 ? "agent needs" : "agents need"} attention`}
+    >
+      <View style={[chipStyles.serverChip, { borderColor: border }]}>
+        <GlowDot color={dot} size={7} glyph={theme.skin === "terminal"} />
+        <Text style={chipStyles.serverChipName} numberOfLines={1}>{name}</Text>
+        <View style={[chipStyles.serverChipBadge, { backgroundColor: attention > 0 ? theme.permissionBorder[0] : theme.badgeBg }]}>
+          <Text style={[chipStyles.serverChipBadgeText, { color: attention > 0 ? readableInk(theme.permissionBorder[0]) : theme.textMuted }]}>
+            {attention}
+          </Text>
+        </View>
+      </View>
+    </PressableScale>
+  )
+}
+
+function AppRoot() {
+  const manager = useServerManager()
+  const { width } = useWindowDimensions()
+  const pagerRef = useRef<ScrollView>(null)
+  const [summaries, setSummaries] = useState<Record<string, ServerSummary>>({})
+  const activeIndex = Math.max(0, manager.profiles.findIndex((profile) => profile.id === manager.activeId))
+  const updateSummary = useCallback((id: string, summary: ServerSummary) => {
+    setSummaries((prev) => {
+      const existing = prev[id]
+      if (
+        existing &&
+        existing.status === summary.status &&
+        existing.attention === summary.attention &&
+        existing.skin === summary.skin &&
+        existing.themeOption === summary.themeOption
+      ) {
+        return prev
+      }
+      return { ...prev, [id]: summary }
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!manager.ready || activeIndex < 0) return
+    pagerRef.current?.scrollTo({ x: activeIndex * width, animated: false })
+  }, [activeIndex, manager.ready, width])
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const serverId = (response.notification.request.content.data as { serverId?: string | null })?.serverId
+      if (serverId) manager.selectServer(String(serverId))
+    })
+    return () => subscription.remove()
+  }, [manager.selectServer])
+
+  if (!manager.ready) return <View style={{ flex: 1 }} />
+  if (manager.profiles.length === 0) {
+    return (
+      <>
+        <AppScreen
+          onAddServer={manager.openAddServer}
+          addOpen={manager.addOpen}
+          addState={manager.addState}
+          onPairServer={manager.pairAndAddServer}
+          onDiscoverHelper={manager.discoverHelper}
+          onCloseAddServer={manager.closeAddServer}
+        />
+      </>
+    )
+  }
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        ref={pagerRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        style={{ flex: 1 }}
+        onMomentumScrollEnd={(event) => {
+          const index = Math.round(event.nativeEvent.contentOffset.x / Math.max(1, width))
+          const profile = manager.profiles[index]
+          if (profile) manager.selectServer(profile.id)
+        }}
+      >
+        {manager.profiles.map((profile, index) => {
+          const active = profile.id === manager.activeId
+          return (
+            <View key={profile.id} style={{ width }}>
+              <AppScreen
+                profile={profile}
+                active={active}
+                servers={manager.profiles}
+                activeIndex={index}
+                summaries={summaries}
+                onSummaryChange={updateSummary}
+                onSelectServer={manager.selectServer}
+                onAddServer={manager.openAddServer}
+                addOpen={manager.addOpen && active}
+                addState={manager.addState}
+                onPairServer={manager.pairAndAddServer}
+                onDiscoverHelper={manager.discoverHelper}
+                onCloseAddServer={manager.closeAddServer}
+                onRenameServer={manager.renameServer}
+                onRemoveServer={manager.removeServer}
+              />
+            </View>
+          )
+        })}
+      </ScrollView>
+    </View>
+  )
+}
+
+function AppScreen({
+  profile,
+  active = true,
+  servers,
+  activeIndex = 0,
+  summaries,
+  onSummaryChange,
+  onSelectServer,
+  onAddServer,
+  addOpen = false,
+  addState = { status: "idle" },
+  onPairServer,
+  onDiscoverHelper,
+  onCloseAddServer,
+  onRenameServer,
+  onRemoveServer,
+}: {
+  profile?: ServerProfile
+  active?: boolean
+  servers?: ServerProfile[]
+  activeIndex?: number
+  summaries?: Record<string, ServerSummary>
+  onSummaryChange?: (id: string, summary: ServerSummary) => void
+  onSelectServer?: (id: string) => void
+  onAddServer?: () => void
+  addOpen?: boolean
+  addState?: { status: "idle" | "pairing" | "discovering" | "error"; message?: string }
+  onPairServer?: (input: { host: string; port: number; name?: string; code: string }) => Promise<boolean>
+  onDiscoverHelper?: () => Promise<{ host: string; port: number } | null>
+  onCloseAddServer?: () => void
+  onRenameServer?: (id: string, name: string) => Promise<void>
+  onRemoveServer?: (id: string) => Promise<void>
+} = {}) {
   const insets = useSafeAreaInsets()
   const {
     appState,
@@ -95,6 +279,12 @@ function AppScreen() {
     closeSession,
     switchSession,
     loadOptions,
+    loadPromptOptions,
+    pluginVersion,
+    pluginWarningDismissed,
+    dismissPluginWarning,
+    pluginUpdateState,
+    askAgentToUpdatePlugin,
     liveActivityEnabled,
     setLiveActivityOn,
     deviceName,
@@ -104,12 +294,13 @@ function AppScreen() {
     setThemeOption,
     pairingCodeRequest,
     pairingCodeError,
+    pairingCodeBusy,
     submitPairingCode,
     cancelPairingCode,
     diagnostic,
     lastUpdatedAt,
     refresh,
-  } = useBridge()
+  } = useBridge(profile, { active })
 
   useEffect(() => {
     if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -133,6 +324,7 @@ function AppScreen() {
   const reduceMotion = useReducedMotion()
   const theme = resolveTheme(skin, themeOption, systemScheme)
   const styles = useMemo(() => createStyles(theme), [theme])
+  const connectionName = profile?.name ?? connection.macName
 
   // Store the theme before effects run (so the activity starts with the right
   // palette); re-theme a running activity when the theme changes.
@@ -152,16 +344,17 @@ function AppScreen() {
   const [expandedSessionID, setExpandedSessionID] = useState<string | null>(null)
   const [manualError, setManualError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
+  const [showRename, setShowRename] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
   const [showDemo, setShowDemo] = useState(false)
   const [tipProducts, setTipProducts] = useState<{ id: string; price: string }[]>([])
   const [tipError, setTipError] = useState<string | null>(null)
   const [themesBoxHeight, setThemesBoxHeight] = useState(0)
-  const [confirmAction, setConfirmAction] = useState<{ kind: "stop" | "close"; sessionID?: string } | null>(null)
+  const [confirmAction, setConfirmAction] = useState<{ kind: "stop" | "close" | "removeServer"; sessionID?: string } | null>(null)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [switcherSession, setSwitcherSession] = useState<Session | null>(null)
-  const [switchOptions, setSwitchOptions] = useState<{ agents: string[]; models: { providerID: string; id: string; name?: string }[] }>({ agents: [], models: [] })
-  const [startDraft, setStartDraft] = useState<{ agent?: string; model?: { providerID: string; id: string } } | null>(null)
+  const [switchOptions, setSwitchOptions] = useState<SessionOptions>({ agents: [], models: [] })
+  const [startDraft, setStartDraft] = useState<{ agent?: string; model?: ModelRef } | null>(null)
 
   const scrollRef = useRef<ScrollView>(null)
   const themeListRef = useRef<ScrollView>(null)
@@ -169,7 +362,7 @@ function AppScreen() {
   const visibleRef = useRef<Set<string>>(new Set())
   const lastVisibilityRef = useRef(0)
   const [visibleSessionIDs, setVisibleSessionIDs] = useState<Set<string>>(new Set())
-  const appVersion = Constants.expoConfig?.version ?? "0.1.1"
+  const appVersion = Constants.expoConfig?.version ?? "1.1.0"
   const offsetRef = useRef(0)
   const waitingYRef = useRef(0)
   const markWaiting = useCallback((event: LayoutChangeEvent) => {
@@ -275,12 +468,21 @@ function AppScreen() {
     setConfirmAction(null)
     if (!action) return
     haptics.commit()
-    if (action.kind === "stop" && action.sessionID) await stopSession(action.sessionID)
+    if (action.kind === "removeServer" && profile && onRemoveServer) {
+      setShowSettings(false)
+      await onRemoveServer(profile.id)
+    } else if (action.kind === "stop" && action.sessionID) await stopSession(action.sessionID)
     else if (action.kind === "close" && action.sessionID) await closeSession(action.sessionID)
   }, [confirmAction, stopSession, closeSession])
 
   const pending = Object.values(appState.pending)
   const agg = aggregate(appState)
+  const attentionCount = agg.waitingApproval + agg.waitingAnswer
+
+  useEffect(() => {
+    if (!profile || !onSummaryChange) return
+    onSummaryChange(profile.id, { status: connection.status, attention: attentionCount, skin, themeOption })
+  }, [attentionCount, connection.status, onSummaryChange, profile?.id, skin, themeOption])
 
   // Attention first, then working, then inactive. Within the attention tier the
   // most recently arrived request comes first (see orderSessions).
@@ -305,6 +507,7 @@ function AppScreen() {
       styles={styles}
       onFieldFocus={focusField}
       onSendPrompt={sendPrompt}
+      onLoadPromptOptions={loadPromptOptions}
       onStop={(sessionID) => setConfirmAction({ kind: "stop", sessionID })}
       onClose={(sessionID) => setConfirmAction({ kind: "close", sessionID })}
       onOpenSwitcher={(value) => void openSwitcher(value)}
@@ -420,17 +623,24 @@ function AppScreen() {
         <View style={styles.headerRow}>
           <View style={styles.brandRow}>
             <ThemeMark theme={theme} />
-            <Text style={styles.title}>AC</Text>
+            <Text style={styles.title} numberOfLines={1}>Agent Controller</Text>
           </View>
-          <PressableScale onPress={() => setShowSettings(true)} accessibilityLabel="Settings">
-            <Text style={styles.settingsLink}>Settings</Text>
-          </PressableScale>
+          <View style={styles.headerLinks}>
+            {onAddServer ? (
+              <PressableScale onPress={onAddServer} accessibilityLabel="Add another server">
+                <Text style={styles.settingsLink}>Add server</Text>
+              </PressableScale>
+            ) : null}
+            <PressableScale onPress={() => setShowSettings(true)} accessibilityLabel="Settings">
+              <Text style={styles.settingsLink}>Settings</Text>
+            </PressableScale>
+          </View>
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <View style={styles.statusPill} accessible accessibilityLabel={`Connection: ${connectionLabel(connection.status, connection.macName)}`}>
+          <View style={styles.statusPill} accessible accessibilityLabel={`Connection: ${connectionLabel(connection.status, connectionName)}`}>
             <GlowDot color={statusColor} size={8} pulse={connection.status === "connecting" || connection.status === "discovering"} glyph={theme.skin === "terminal"} />
-            <Text style={styles.statusText}>{connectionLabel(connection.status, connection.macName)}</Text>
+            <Text style={styles.statusText}>{connectionLabel(connection.status, connectionName)}</Text>
           </View>
           {paired && connection.status !== "connected" ? (
             <PressableScale onPress={() => void connect(true)} accessibilityLabel={CTA.reconnect}>
@@ -441,7 +651,56 @@ function AppScreen() {
         {paired && lastUpdatedAt > 0 ? (
           <Text style={stale ? styles.error : styles.hint}>Updated {relativeTime(nowTick - lastUpdatedAt)}{stale ? " · pull to refresh" : ""}</Text>
         ) : null}
+        {servers && servers.length > 0 && profile ? (
+          <PressableScale onPress={() => setShowRename(true)} accessibilityLabel="Rename server" hitSlop={8}>
+            <Text style={styles.hint} accessibilityLabel={`Server ${activeIndex + 1} of ${servers.length}: ${profile.name}`}>
+              {profile.name !== profile.host ? `${profile.name} · ${profile.host}` : profile.host} · {activeIndex + 1}/{servers.length} ›
+            </Text>
+          </PressableScale>
+        ) : null}
+        {profile && servers && servers.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.serverChipsRow}
+            contentContainerStyle={styles.serverChipsContent}
+          >
+            {servers.map((server) => {
+              const summary = summaries?.[server.id]
+              return (
+                <ServerChip
+                  key={server.id}
+                  name={server.name}
+                  status={summary?.status ?? "disconnected"}
+                  attention={summary?.attention ?? 0}
+                  skin={summary?.skin}
+                  option={summary?.themeOption}
+                  active={server.id === profile.id}
+                  systemScheme={systemScheme}
+                  fallbackTheme={theme}
+                  fallbackStyles={styles}
+                  onPress={() => onSelectServer?.(server.id)}
+                />
+              )
+            })}
+          </ScrollView>
+        ) : null}
         {connection.error ? <Text style={styles.error} accessibilityLiveRegion="polite">{connection.error}</Text> : null}
+        {shouldShowPluginUpdateWarning({
+          connected: connection.status === "connected",
+          installed: pluginVersion,
+          dismissed: pluginWarningDismissed,
+        }) ? (
+          <PluginUpdateWarning
+            requiredVersion={REQUIRED_PLUGIN_VERSION}
+            installedVersion={pluginVersion}
+            updateState={pluginUpdateState}
+            onAskAgent={() => void askAgentToUpdatePlugin()}
+            onDismiss={dismissPluginWarning}
+            theme={theme}
+            styles={styles}
+          />
+        ) : null}
 
         <Animated.View
           onLayout={(event) => {
@@ -510,7 +769,8 @@ function AppScreen() {
         </View>
         {sessions.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.empty}>No active sessions</Text>
+            <ThemeMark theme={theme} size={36} />
+            <Text style={styles.cardTitle}>No active sessions</Text>
             <Text style={styles.emptyHint}>{paired ? "Start an agent on your Mac, or try the demo." : "Connect to your Mac to see its agents."}</Text>
             <View style={styles.demoActions}>
               {paired ? (
@@ -584,7 +844,7 @@ function AppScreen() {
           reduceMotion ? { opacity: 0 } : { opacity: heroCompactOpacity, transform: [{ translateY: heroCompactTranslate }] },
         ]}
       >
-        <CompactHero agg={agg} server={connection.macName} connected={connection.status === "connected"} theme={theme} styles={styles} />
+        <CompactHero agg={agg} server={connectionName} connected={connection.status === "connected"} theme={theme} styles={styles} />
       </Animated.View>
 
       <Modal visible={showSettings} animationType="slide" onRequestClose={() => setShowSettings(false)}>
@@ -600,47 +860,59 @@ function AppScreen() {
             </View>
 
             <Text style={styles.section}>Connection</Text>
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Status</Text>
-              <Text style={styles.about}>{connectionLabel(connection.status, connection.macName)}</Text>
+            <View style={styles.settingsGroup}>
+              <View style={styles.settingRow}>
+                <Text style={styles.settingLabel}>Status</Text>
+                <Text style={styles.about}>{connectionLabel(connection.status, connectionName)}</Text>
+              </View>
+              {paired && connection.status !== "connected" ? (
+                <PressableScale onPress={() => void connect(true)} accessibilityLabel={CTA.reconnect}>
+                  <View style={styles.rowButton}>
+                    <Text style={styles.rowButtonText}>{CTA.reconnect}</Text>
+                    <Text style={styles.chevron}>›</Text>
+                  </View>
+                </PressableScale>
+              ) : null}
+              {paired ? (
+                <PressableScale onPress={() => setConfirmDisconnect(true)} accessibilityLabel="Disconnect from this computer">
+                  <View style={styles.rowButton}>
+                    <Text style={styles.rowButtonText}>Disconnect</Text>
+                    <Text style={styles.chevron}>›</Text>
+                  </View>
+                </PressableScale>
+              ) : (
+                <Text style={styles.fieldDescription}>Connect to your Mac from the dashboard; this page is for settings that apply once paired.</Text>
+              )}
+              {profile && onRemoveServer ? (
+                <PressableScale onPress={() => setConfirmAction({ kind: "removeServer" })} accessibilityLabel="Remove this server">
+                  <View style={styles.rowButton}>
+                    <Text style={styles.rowButtonText}>Remove this server</Text>
+                    <Text style={styles.chevron}>›</Text>
+                  </View>
+                </PressableScale>
+              ) : null}
             </View>
-            {paired && connection.status !== "connected" ? (
-              <PressableScale onPress={() => void connect(true)} accessibilityLabel={CTA.reconnect}>
-                <View style={styles.rowButton}>
-                  <Text style={styles.rowButtonText}>{CTA.reconnect}</Text>
-                  <Text style={styles.chevron}>›</Text>
-                </View>
-              </PressableScale>
-            ) : null}
-            {paired ? (
-              <PressableScale onPress={() => setConfirmDisconnect(true)} accessibilityLabel="Disconnect from this computer">
-                <View style={styles.rowButton}>
-                  <Text style={styles.rowButtonText}>Disconnect</Text>
-                  <Text style={styles.chevron}>›</Text>
-                </View>
-              </PressableScale>
-            ) : (
-              <Text style={styles.fieldDescription}>Connect to your Mac from the dashboard; this page is for settings that apply once paired.</Text>
-            )}
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Lock Screen activity</Text>
-              <Switch
-                value={liveActivityEnabled}
-                accessibilityLabel="Lock Screen activity"
-                onValueChange={(value) => {
-                  if (!value) {
-                    void setLiveActivityOn(false)
-                    return
-                  }
-                  void requestNotificationPermission().then((granted) => {
-                    if (granted) void setLiveActivityOn(true)
-                  })
-                }}
-              />
+            <View style={styles.settingsGroup}>
+              <View style={styles.settingRow}>
+                <Text style={styles.settingLabel}>Lock Screen activity</Text>
+                <Switch
+                  value={liveActivityEnabled}
+                  accessibilityLabel="Lock Screen activity"
+                  onValueChange={(value) => {
+                    if (!value) {
+                      void setLiveActivityOn(false)
+                      return
+                    }
+                    void requestNotificationPermission().then((granted) => {
+                      if (granted) void setLiveActivityOn(true)
+                    })
+                  }}
+                />
+              </View>
+              <Text style={styles.fieldDescription}>
+                Shows a Live Activity with agent status. Allows notifications while the app is closed; you can change this in iOS Settings.
+              </Text>
             </View>
-            <Text style={styles.fieldDescription}>
-              Shows a Live Activity with agent status. Allows notifications while the app is closed; you can change this in iOS Settings.
-            </Text>
 
             <Text style={styles.section}>Appearance</Text>
             <Text style={styles.fieldLabel}>Theme</Text>
@@ -749,11 +1021,13 @@ function AppScreen() {
             </PressableScale>
 
             <Text style={styles.section}>This phone</Text>
-            <Text style={styles.fieldLabel}>Device name</Text>
-            <Text style={styles.about}>{deviceName}</Text>
-            <Text style={styles.fieldDescription}>
-              The name the Mac shows when this phone pairs — taken from iOS.
-            </Text>
+            <View style={styles.settingsGroup}>
+              <Text style={styles.fieldLabel}>Device name</Text>
+              <Text style={styles.about}>{deviceName}</Text>
+              <Text style={styles.fieldDescription}>
+                The name the Mac shows when this phone pairs — taken from iOS.
+              </Text>
+            </View>
 
             <Text style={styles.section}>Support development</Text>
             <Text style={styles.fieldDescription}>
@@ -839,8 +1113,9 @@ function AppScreen() {
       />
 
       <PairingCodeModal
-        visible={pairingCodeRequest !== null}
+        visible={pairingCodeRequest !== null && active}
         error={pairingCodeError}
+        busy={pairingCodeBusy}
         onSubmit={(code) => void submitPairingCode(code)}
         onCancel={cancelPairingCode}
         theme={theme}
@@ -849,7 +1124,7 @@ function AppScreen() {
 
       <ConfirmModal
         visible={confirmDisconnect}
-        title={connection.macName ? `Disconnect from ${connection.macName}?` : "Disconnect?"}
+        title={connectionName ? `Disconnect from ${connectionName}?` : "Disconnect?"}
         message="The app will stop receiving agent activity until you connect again."
         confirmLabel="Disconnect"
         onConfirm={() => {
@@ -863,25 +1138,65 @@ function AppScreen() {
 
       <ConfirmModal
         visible={confirmAction !== null}
-        title={confirmAction?.kind === "close" ? "Close this session?" : "Stop this session?"}
-        message={
-          confirmAction?.kind === "close"
-            ? "The session will be closed and its card removed."
-            : "The current turn will be stopped. You can then send a new prompt."
+        title={
+          confirmAction?.kind === "removeServer"
+            ? "Remove this server?"
+            : confirmAction?.kind === "close"
+              ? "Close this session?"
+              : "Stop this session?"
         }
-        confirmLabel={confirmAction?.kind === "close" ? "Close" : "Stop"}
+        message={
+          confirmAction?.kind === "removeServer"
+            ? "The server profile, its token, and its sessions will be removed from this phone. Other servers stay connected."
+            : confirmAction?.kind === "close"
+              ? "The session will be closed and its card removed."
+              : "The current turn will be stopped. You can then send a new prompt."
+        }
+        confirmLabel={confirmAction?.kind === "removeServer" ? "Remove" : confirmAction?.kind === "close" ? "Close" : "Stop"}
         onConfirm={() => void confirmPending()}
         onCancel={() => setConfirmAction(null)}
         theme={theme}
         styles={styles}
       />
 
+      {profile && onRenameServer ? (
+        <RenameServerModal
+          visible={showRename}
+          name={profile.name}
+          host={profile.host}
+          onSave={(name) => {
+            setShowRename(false)
+            void onRenameServer(profile.id, name)
+          }}
+          onClose={() => setShowRename(false)}
+          theme={theme}
+          styles={styles}
+        />
+      ) : null}
+
+      {onAddServer && onPairServer && onDiscoverHelper && onCloseAddServer ? (
+        <AddServerModal
+          visible={addOpen}
+          state={addState}
+          onAdd={(input) => void onPairServer(input)}
+          onDiscover={onDiscoverHelper}
+          onClose={onCloseAddServer}
+          theme={theme}
+          styles={styles}
+        />
+      ) : null}
+
       <SwitcherModal
         visible={switcherSession !== null || startDraft !== null}
         agents={switchOptions.agents}
         models={switchOptions.models}
         currentAgent={switcherSession?.agent ?? startDraft?.agent}
-        currentModel={switcherSession?.model ?? (startDraft?.model ? `${startDraft.model.providerID}/${startDraft.model.id}` : undefined)}
+        currentModel={
+          switcherSession?.model ??
+          (startDraft?.model
+            ? `${startDraft.model.providerID}/${startDraft.model.id}${startDraft.model.variant ? `#${startDraft.model.variant}` : ""}`
+            : undefined)
+        }
         onSelectAgent={(agent) => {
           if (startDraft) {
             // No models reported: the mode is the last choice, so start now.

@@ -1,6 +1,8 @@
-import { useRef, useState, type ReactNode } from "react"
-import { ActivityIndicator, Linking, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { ActivityIndicator, Animated, Linking, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native"
+import * as Clipboard from "expo-clipboard"
 import { LinearGradient } from "expo-linear-gradient"
+import { Ionicons } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { PendingRequest, Question, QuestionOption, Session } from "./events"
 import { optionValue, MAX_TOOL_LINES } from "./events"
@@ -9,11 +11,15 @@ import type { Theme } from "./theme"
 import { readableInk } from "./theme"
 import { dirName } from "./paths"
 import { formatCost } from "./format"
-import { FadeIn, GlowDot, GradientSurface, HazardBar, PressableScale, Scanlines, TelemetryBars } from "./ui"
+import { FadeIn, GlowDot, GradientSurface, HazardBar, PressableScale, Scanlines, TelemetryBars, useReducedMotion } from "./ui"
+import { DURATION, EASE } from "./motion"
 import { ThemeMark } from "./themeMark"
 import { ScreenBackdrop } from "./terminalArt"
 import { AgentAvatar } from "./AgentAvatar"
 import type { Styles } from "./styles"
+import type { PromptOption, PromptOptions } from "./bridgeClient"
+import { CONTRACT } from "./contract"
+import { normalizeServerHost } from "./serverProfiles"
 import { phaseLabel } from "./copy"
 import { haptics } from "./haptics"
 
@@ -84,6 +90,90 @@ export function GradientButton({ label, onPress, styles, colors }: { label: stri
   )
 }
 
+type PromptPickerKind = "commands" | "mentions"
+
+function PromptPickerModal({
+  visible,
+  kind,
+  options,
+  loading,
+  error,
+  onSelect,
+  onClose,
+  theme,
+  styles,
+}: {
+  visible: boolean
+  kind: PromptPickerKind | null
+  options: PromptOptions | null
+  loading: boolean
+  error: string | null
+  onSelect: (item: PromptOption) => void
+  onClose: () => void
+  theme: Theme
+  styles: Styles
+}) {
+  if (!kind) return null
+  const sections =
+    kind === "commands"
+      ? [{ title: "Commands", items: options?.commands ?? [] }]
+      : [
+          { title: "Skills", items: options?.skills ?? [] },
+          { title: "Agents", items: options?.agents ?? [] },
+        ]
+  const hasItems = sections.some((section) => section.items.length > 0)
+  const title = kind === "commands" ? "Slash commands" : "Mentions"
+  const emptyText = kind === "commands" ? "No slash commands reported" : "No skills or agents reported"
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.confirmBackdrop}>
+        <View style={[styles.confirmCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Text style={styles.confirmTitle}>{title}</Text>
+          {loading ? (
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 24 }}>
+              <ActivityIndicator color={theme.textMuted} />
+              <Text style={styles.empty}>Loading…</Text>
+            </View>
+          ) : error ? (
+            <Text style={styles.empty}>{error}</Text>
+          ) : !hasItems ? (
+            <Text style={styles.empty}>{emptyText}</Text>
+          ) : (
+            <ScrollView style={styles.pickerScroll}>
+              {sections.map((section) =>
+                section.items.length > 0 ? (
+                  <View key={section.title}>
+                    <Text style={styles.pickerSection}>{section.title}</Text>
+                    {section.items.map((item) => (
+                      <TouchableOpacity
+                        key={`${section.title}-${item.name}`}
+                        style={styles.pickerCard}
+                        onPress={() => onSelect(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={item.description ? `${item.name}, ${item.description}` : item.name}
+                      >
+                        <Text style={styles.pickerCardTitle}>{item.name}</Text>
+                        {item.description ? <Text style={styles.pickerCardDescription}>{item.description}</Text> : null}
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : null,
+              )}
+            </ScrollView>
+          )}
+          <View style={styles.confirmActions}>
+            <PressableScale onPress={onClose} accessibilityLabel="Close picker">
+              <View style={[styles.actionInner, { backgroundColor: theme.badgeBg }]}>
+                <Text style={[styles.actionText, { color: theme.text }]}>Done</Text>
+              </View>
+            </PressableScale>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  )
+}
+
 export function InlineInput({
   placeholder,
   submitLabel = "Send",
@@ -93,6 +183,7 @@ export function InlineInput({
   onFieldFocus,
   accent = false,
   textColor,
+  loadPromptOptions,
 }: {
   placeholder: string
   submitLabel?: string
@@ -102,14 +193,26 @@ export function InlineInput({
   onFieldFocus?: (y: number, h: number) => void
   accent?: boolean
   textColor?: string
+  loadPromptOptions?: () => Promise<PromptOptions>
 }) {
   const [text, setText] = useState("")
-  const [focused, setFocused] = useState(false)
+  const [picker, setPicker] = useState<PromptPickerKind | null>(null)
+  const [promptOptions, setPromptOptions] = useState<PromptOptions | null>(null)
+  const [pickerLoading, setPickerLoading] = useState(false)
+  const [pickerError, setPickerError] = useState<string | null>(null)
   const inputRef = useRef<TextInput>(null)
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (focusTimer.current) clearTimeout(focusTimer.current)
+    },
+    [],
+  )
   const scheduleFocus = () => {
     if (!onFieldFocus) return
-    // Re-measure after the layout settles (keyboard, multiline growth).
-    setTimeout(() => inputRef.current?.measureInWindow?.((_x, y, _w, h) => onFieldFocus(y, h)), 120)
+    if (focusTimer.current) clearTimeout(focusTimer.current)
+    // Let the keyboard/layout settle before measuring the field once on focus.
+    focusTimer.current = setTimeout(() => inputRef.current?.measureInWindow?.((_x, y, _w, h) => onFieldFocus(y, h)), 250)
   }
   const submit = () => {
     const value = text.trim()
@@ -117,40 +220,100 @@ export function InlineInput({
     onSubmit(value)
     setText("")
   }
+  const openPicker = async (kind: PromptPickerKind) => {
+    if (!loadPromptOptions) return
+    setPicker(kind)
+    setPickerLoading(true)
+    setPickerError(null)
+    try {
+      const loaded = await loadPromptOptions()
+      setPromptOptions(loaded ?? null)
+    } catch {
+      setPromptOptions(null)
+      setPickerError("Couldn't load options")
+    } finally {
+      setPickerLoading(false)
+    }
+  }
+  const insertToken = (token: string) => {
+    setText((current) => {
+      if (!current) return `${token} `
+      const separator = /\s$/.test(current) ? "" : " "
+      return `${current}${separator}${token} `
+    })
+    setPicker(null)
+  }
   const color = accent ? textColor ?? theme.questionText : theme.text
+  const input = (
+    <TextInput
+      ref={inputRef}
+      style={[
+        loadPromptOptions ? styles.promptInput : styles.freeformInput,
+        accent
+          ? { color, backgroundColor: "rgba(127,127,127,0.14)", borderColor: "rgba(127,127,127,0.35)" }
+          : { color, backgroundColor: theme.inputBg, borderColor: theme.inputBorder },
+      ]}
+      value={text}
+      onChangeText={setText}
+      multiline
+      scrollEnabled
+      placeholder={placeholder}
+      placeholderTextColor={theme.textMuted}
+      onFocus={scheduleFocus}
+      onBlur={() => {
+        if (focusTimer.current) {
+          clearTimeout(focusTimer.current)
+          focusTimer.current = null
+        }
+      }}
+      accessibilityLabel={placeholder}
+    />
+  )
+  if (!loadPromptOptions) {
+    return (
+      <View style={styles.freeformRow}>
+        {input}
+        <PressableScale onPress={submit} accessibilityLabel={submitLabel}>
+          <View style={[styles.actionInner, { backgroundColor: actionFill(theme, theme.option) }]}>
+            <Text style={[styles.actionText, { color: actionLabel(theme, actionFill(theme, theme.option)) }]}>{submitLabel}</Text>
+          </View>
+        </PressableScale>
+      </View>
+    )
+  }
   return (
-    <View style={styles.freeformRow}>
-      <TextInput
-        ref={inputRef}
-        style={[
-          styles.freeformInput,
-          accent
-            ? { color, backgroundColor: "rgba(127,127,127,0.14)", borderColor: "rgba(127,127,127,0.35)" }
-            : { color, backgroundColor: theme.inputBg, borderColor: theme.inputBorder },
-        ]}
-        value={text}
-        onChangeText={setText}
-        multiline
-        placeholder={placeholder}
-        placeholderTextColor={theme.textMuted}
-        onFocus={() => {
-          setFocused(true)
-          if (!onFieldFocus) return
-          // Let the keyboard/layout settle before measuring the field.
-          setTimeout(() => inputRef.current?.measureInWindow?.((_x, y, _w, h) => onFieldFocus(y, h)), 250)
-        }}
-        onBlur={() => setFocused(false)}
-        onContentSizeChange={() => {
-          // Keep the field just above the keyboard as it grows.
-          if (focused) scheduleFocus()
-        }}
-        accessibilityLabel={placeholder}
-      />
-      <PressableScale onPress={submit} accessibilityLabel={submitLabel}>
-        <View style={[styles.actionInner, { backgroundColor: actionFill(theme, theme.option) }]}>
-          <Text style={[styles.actionText, { color: actionLabel(theme, actionFill(theme, theme.option)) }]}>{submitLabel}</Text>
+    <View style={styles.promptComposer}>
+      {input}
+      <View style={styles.promptActionsRow}>
+        <View style={styles.promptToolsRow}>
+          <PressableScale onPress={() => void openPicker("commands")} accessibilityLabel="Slash commands">
+            <View style={styles.promptToolButton}>
+              <Text style={styles.promptToolButtonText}>/</Text>
+            </View>
+          </PressableScale>
+          <PressableScale onPress={() => void openPicker("mentions")} accessibilityLabel="Mentions">
+            <View style={styles.promptToolButton}>
+              <Text style={styles.promptToolButtonText}>@</Text>
+            </View>
+          </PressableScale>
         </View>
-      </PressableScale>
+        <PressableScale onPress={submit} accessibilityLabel={submitLabel}>
+          <View style={[styles.actionInner, { backgroundColor: actionFill(theme, theme.option) }]}>
+            <Text style={[styles.actionText, { color: actionLabel(theme, actionFill(theme, theme.option)) }]}>{submitLabel}</Text>
+          </View>
+        </PressableScale>
+      </View>
+      <PromptPickerModal
+        visible={picker !== null}
+        kind={picker}
+        options={promptOptions}
+        loading={pickerLoading}
+        error={pickerError}
+        onSelect={(item) => insertToken(picker === "commands" ? `/${item.name}` : `@${item.name}`)}
+        onClose={() => setPicker(null)}
+        theme={theme}
+        styles={styles}
+      />
     </View>
   )
 }
@@ -609,7 +772,7 @@ export function HeroCard({
           <>
             <View style={styles.kittyHeader}>
               <View style={styles.kittyBrand}>
-                <Text style={styles.kittyBow}>{theme.dark ? "🐾" : "🎀"}</Text>
+                <Ionicons name={theme.dark ? "paw" : "heart"} size={16} color={theme.accent} testID="kitty-brand-icon" />
                 <Text style={styles.kittyTitle}>{theme.dark ? "CHOCOCAT" : "HELLO KITTY"}</Text>
               </View>
               <Text style={styles.kittyStatus}>{hasAttention ? "NEEDS YOU" : idle ? "QUIET" : "ALL GOOD"}</Text>
@@ -663,7 +826,7 @@ export function HeroCard({
         {isTerminal ? (
           <>
             <View style={styles.termTitleBar}>
-              <Text style={styles.termTitle}>+-- open-island --+</Text>
+              <Text style={styles.termTitle}>+-- agent-controller --+</Text>
               <Text style={styles.termStatus}>{hasAttention ? "[ needs you ]" : idle ? "[ idle ]" : "[ ready ]"}</Text>
             </View>
             <Text style={styles.termPrompt}>$ status --needs-you</Text>
@@ -713,25 +876,25 @@ export function HeroCard({
         ) : isSanrio ? (
           <View style={styles.kittyChips}>
             <View style={styles.kittyChip}>
-              <Text style={styles.kittyChipIcon}>🐾</Text>
+              <Ionicons name="paw" size={13} color={theme.accent} />
               <Text style={styles.kittyChipValue}>{agg.running}</Text>
               <Text style={styles.kittyChipLabel}>working</Text>
             </View>
             <View style={styles.kittyChip}>
-              <Text style={styles.kittyChipIcon}>💤</Text>
+              <Ionicons name="moon" size={13} color={theme.accent} />
               <Text style={styles.kittyChipValue}>{agg.stopped}</Text>
               <Text style={styles.kittyChipLabel}>inactive</Text>
             </View>
             {agg.waitingApproval > 0 ? (
               <View style={styles.kittyChip}>
-                <Text style={styles.kittyChipIcon}>🔔</Text>
+                <Ionicons name="notifications" size={13} color={theme.accent} />
                 <Text style={styles.kittyChipValue}>{agg.waitingApproval}</Text>
                 <Text style={styles.kittyChipLabel}>permission</Text>
               </View>
             ) : null}
             {agg.waitingAnswer > 0 ? (
               <View style={styles.kittyChip}>
-                <Text style={styles.kittyChipIcon}>💬</Text>
+                <Ionicons name="chatbubble-ellipses" size={13} color={theme.accent} />
                 <Text style={styles.kittyChipValue}>{agg.waitingAnswer}</Text>
                 <Text style={styles.kittyChipLabel}>question</Text>
               </View>
@@ -894,6 +1057,22 @@ export function ConfirmModal({
   )
 }
 
+type SwitcherModel = { providerID: string; id: string; name?: string; variant?: string; variants?: string[] }
+
+function parseModelValue(value?: string): { base?: string; providerID?: string; id?: string; variant?: string } {
+  if (!value) return {}
+  const hash = value.indexOf("#")
+  const base = hash >= 0 ? value.slice(0, hash) : value
+  const variant = hash >= 0 ? value.slice(hash + 1) : undefined
+  const slash = base.indexOf("/")
+  if (slash <= 0) return { base, id: base, variant }
+  return { base, providerID: base.slice(0, slash), id: base.slice(slash + 1), variant }
+}
+
+function effortLabel(variant: string): string {
+  return variant.length > 0 ? `${variant[0].toUpperCase()}${variant.slice(1)}` : variant
+}
+
 export function SwitcherModal({
   visible,
   agents,
@@ -909,16 +1088,23 @@ export function SwitcherModal({
 }: {
   visible: boolean
   agents: string[]
-  models: { providerID: string; id: string; name?: string }[]
+  models: SwitcherModel[]
   currentAgent?: string
   currentModel?: string
   onSelectAgent: (agent: string) => void
-  onSelectModel: (model: { providerID: string; id: string }) => void
+  onSelectModel: (model: { providerID: string; id: string; variant?: string }) => void
   onClose: () => void
   theme: Theme
   styles: Styles
   loading?: boolean
 }) {
+  const [effortModel, setEffortModel] = useState<SwitcherModel | null>(null)
+  const current = parseModelValue(currentModel)
+
+  useEffect(() => {
+    if (!visible) setEffortModel(null)
+  }, [visible])
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.confirmBackdrop}>
@@ -949,26 +1135,73 @@ export function SwitcherModal({
                 </TouchableOpacity>
               ))
             )}
-            <Text style={styles.section}>Model</Text>
-            {models.length === 0 ? (
-              <Text style={styles.empty}>No models reported</Text>
+            {effortModel ? (
+              <>
+                <TouchableOpacity
+                  style={styles.switcherItem}
+                  onPress={() => setEffortModel(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to models"
+                >
+                  <Text style={styles.switcherItemText}>‹ Models</Text>
+                </TouchableOpacity>
+                <Text style={styles.section}>Effort · {effortModel.providerID}/{effortModel.id}</Text>
+                {(effortModel.variants ?? []).map((variant) => {
+                  const selected =
+                    current.providerID === effortModel.providerID &&
+                    current.id === effortModel.id &&
+                    current.variant === variant
+                  const modelLabel = `${effortModel.providerID}/${effortModel.id}`
+                  return (
+                    <TouchableOpacity
+                      key={variant}
+                      style={styles.switcherItem}
+                      onPress={() => {
+                        setEffortModel(null)
+                        onSelectModel({ providerID: effortModel.providerID, id: effortModel.id, variant })
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${modelLabel} ${effortLabel(variant)}`}
+                      accessibilityState={{ selected }}
+                    >
+                      <Text style={[styles.switcherItemText, selected ? { color: theme.accent } : null]}>{effortLabel(variant)}</Text>
+                      {selected ? <Text style={styles.switcherCheck}>✓</Text> : null}
+                    </TouchableOpacity>
+                  )
+                })}
+              </>
             ) : (
-              models.map((model) => {
-                const label = `${model.providerID}/${model.id}`
-                return (
-                  <TouchableOpacity
-                    key={label}
-                    style={styles.switcherItem}
-                    onPress={() => onSelectModel({ providerID: model.providerID, id: model.id })}
-                    accessibilityRole="button"
-                    accessibilityLabel={label}
-                    accessibilityState={{ selected: label === currentModel }}
-                  >
-                    <Text style={[styles.switcherItemText, label === currentModel ? { color: theme.accent } : null]}>{label}</Text>
-                    {label === currentModel ? <Text style={styles.switcherCheck}>✓</Text> : null}
-                  </TouchableOpacity>
-                )
-              })
+              <>
+                <Text style={styles.section}>Model</Text>
+                {models.length === 0 ? (
+                  <Text style={styles.empty}>No models reported</Text>
+                ) : (
+                  models.map((model) => {
+                    const label = `${model.providerID}/${model.id}`
+                    const selected = current.base === label
+                    const variants = Array.isArray(model.variants) ? model.variants : []
+                    return (
+                      <TouchableOpacity
+                        key={label}
+                        style={styles.switcherItem}
+                        onPress={() => {
+                          if (variants.length > 0) {
+                            setEffortModel({ ...model, variants })
+                            return
+                          }
+                          onSelectModel({ providerID: model.providerID, id: model.id })
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={label}
+                        accessibilityState={{ selected }}
+                      >
+                        <Text style={[styles.switcherItemText, selected ? { color: theme.accent } : null]}>{label}</Text>
+                        {selected ? <Text style={styles.switcherCheck}>✓</Text> : null}
+                      </TouchableOpacity>
+                    )
+                  })
+                )}
+              </>
             )}
           </ScrollView>
           )}
@@ -976,6 +1209,279 @@ export function SwitcherModal({
             <PressableScale onPress={onClose} accessibilityLabel="Done">
               <View style={[styles.actionInner, { backgroundColor: theme.badgeBg }]}>
                 <Text style={[styles.actionText, { color: theme.text }]}>Done</Text>
+              </View>
+            </PressableScale>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  )
+}
+
+export function PluginUpdateWarning({
+  requiredVersion,
+  installedVersion,
+  updateState,
+  onAskAgent,
+  onDismiss,
+  theme,
+  styles,
+}: {
+  requiredVersion: string
+  installedVersion?: string | null
+  updateState: { status: "idle" | "sending" | "sent" | "error"; error?: string }
+  onAskAgent: () => void
+  onDismiss: () => void
+  theme: Theme
+  styles: Styles
+}) {
+  const busy = updateState.status === "sending" || updateState.status === "sent"
+  const askLabel =
+    updateState.status === "sending"
+      ? "Asking…"
+      : updateState.status === "sent"
+        ? "Asked agent"
+        : "Ask agent to update"
+  return (
+    <View style={styles.pluginWarningCard} accessibilityRole="alert">
+      <Text style={styles.pluginWarningTitle}>OpenCode plugin needs update</Text>
+      <Text style={styles.pluginWarningText}>
+        {`Required plugin version: ${requiredVersion}. `}
+        {installedVersion ? `Detected: ${installedVersion}. ` : "Detected version: unknown. "}
+        Version mismatch may cause errors.
+      </Text>
+      {updateState.status === "sent" ? (
+        <Text style={styles.pluginWarningStatus}>Asked the agent to update the plugin.</Text>
+      ) : null}
+      {updateState.status === "error" && updateState.error ? (
+        <Text style={styles.pluginWarningError}>{updateState.error}</Text>
+      ) : null}
+      <View style={styles.pluginWarningActions}>
+        <PressableScale disabled={busy} onPress={onAskAgent} accessibilityLabel="Ask agent to update plugin">
+          <View style={[styles.actionInner, { backgroundColor: actionFill(theme, theme.option), opacity: busy ? 0.6 : 1 }]}>
+            <Text style={[styles.actionText, { color: actionLabel(theme, actionFill(theme, theme.option)) }]}>{askLabel}</Text>
+          </View>
+        </PressableScale>
+        <PressableScale onPress={onDismiss} accessibilityLabel="I'll update myself">
+          <View style={styles.pluginWarningButton}>
+            <Text style={styles.pluginWarningButtonText}>I'll update myself</Text>
+          </View>
+        </PressableScale>
+      </View>
+    </View>
+  )
+}
+
+export function RenameServerModal({
+  visible,
+  name,
+  host,
+  onSave,
+  onClose,
+  theme,
+  styles,
+}: {
+  visible: boolean
+  name: string
+  host: string
+  onSave: (name: string) => void
+  onClose: () => void
+  theme: Theme
+  styles: Styles
+}) {
+  const [value, setValue] = useState(name)
+  const [localError, setLocalError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!visible) return
+    setValue(name)
+    setLocalError(null)
+  }, [name, visible])
+  const submit = () => {
+    const trimmed = value.trim()
+    if (!trimmed) {
+      setLocalError("Enter a server name.")
+      return
+    }
+    setLocalError(null)
+    onSave(trimmed)
+  }
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.confirmBackdrop}>
+        <View style={[styles.confirmCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Text style={styles.confirmTitle}>Rename server</Text>
+          <Text style={styles.confirmMessage}>{host}</Text>
+          <Text style={styles.fieldLabel}>Name</Text>
+          <TextInput
+            style={styles.inputFull}
+            value={value}
+            onChangeText={setValue}
+            placeholder="My server"
+            placeholderTextColor={theme.textMuted}
+            autoCapitalize="words"
+            autoCorrect={false}
+            accessibilityLabel="Server name"
+            onSubmitEditing={submit}
+          />
+          {localError ? <Text style={styles.error}>{localError}</Text> : null}
+          <View style={styles.confirmActions}>
+            <PressableScale onPress={onClose} accessibilityLabel="Cancel rename server">
+              <View style={[styles.actionInner, { backgroundColor: theme.badgeBg }]}>
+                <Text style={[styles.actionText, { color: theme.text }]}>Cancel</Text>
+              </View>
+            </PressableScale>
+            <PressableScale onPress={submit} accessibilityLabel="Save server name">
+              <View style={[styles.actionInner, { backgroundColor: actionFill(theme, theme.option) }]}>
+                <Text style={[styles.actionText, { color: actionLabel(theme, actionFill(theme, theme.option)) }]}>Save</Text>
+              </View>
+            </PressableScale>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  )
+}
+
+export function AddServerModal({
+  visible,
+  state,
+  onAdd,
+  onDiscover,
+  onClose,
+  theme,
+  styles,
+}: {
+  visible: boolean
+  state: { status: "idle" | "pairing" | "discovering" | "error"; message?: string }
+  onAdd: (input: { host: string; port: number; name?: string; code: string }) => void
+  onDiscover: () => Promise<{ host: string; port: number } | null>
+  onClose: () => void
+  theme: Theme
+  styles: Styles
+}) {
+  const [host, setHost] = useState("")
+  const [port, setPort] = useState(String(CONTRACT.bridge.defaultPort))
+  const [name, setName] = useState("")
+  const [code, setCode] = useState("")
+  const [localError, setLocalError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current)
+    },
+    [],
+  )
+  const busy = state.status === "pairing" || state.status === "discovering"
+  const codeCommand = "agent-controller-helper --pair-code"
+  const copyCommand = async () => {
+    try {
+      await Clipboard.setStringAsync(codeCommand)
+      setCopied(true)
+      if (copyTimer.current) clearTimeout(copyTimer.current)
+      copyTimer.current = setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // clipboard unavailable
+    }
+  }
+  const submit = () => {
+    const value = Number(port)
+    if (!normalizeServerHost(host) || !Number.isInteger(value) || value <= 0 || value > 65535) {
+      setLocalError("Enter a valid address.")
+      return
+    }
+    if (!code.trim()) {
+      setLocalError("Enter the pairing code shown on the server.")
+      return
+    }
+    setLocalError(null)
+    onAdd({ host: host.trim(), port: value, name: name.trim() || undefined, code: code.trim() })
+  }
+  const discover = async () => {
+    setLocalError(null)
+    const found = await onDiscover()
+    if (found) {
+      setHost(found.host)
+      setPort(String(found.port))
+    }
+  }
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.confirmBackdrop}>
+        <View style={[styles.confirmCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Text style={styles.confirmTitle}>Add a server</Text>
+          <Text style={styles.confirmMessage}>
+            Add another OpenCode computer by address. Existing servers stay connected.
+          </Text>
+          <Text style={styles.fieldLabel}>Name (optional)</Text>
+          <TextInput
+            style={styles.inputFull}
+            value={name}
+            onChangeText={setName}
+            placeholder="My server"
+            placeholderTextColor={theme.textMuted}
+            accessibilityLabel="Server name"
+          />
+          <Text style={styles.fieldLabel}>Address</Text>
+          <TextInput
+            style={styles.inputFull}
+            value={host}
+            onChangeText={setHost}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            placeholder="192.168.1.10"
+            placeholderTextColor={theme.textMuted}
+            accessibilityLabel="Server address"
+          />
+          <Text style={styles.fieldLabel}>Pairing code</Text>
+          <TextInput
+            style={styles.inputFull}
+            value={code}
+            onChangeText={setCode}
+            keyboardType="number-pad"
+            placeholder="6-digit code"
+            placeholderTextColor={theme.textMuted}
+            accessibilityLabel="Pairing code"
+          />
+          <Text style={styles.fieldDescription}>
+            Headless server (for example a Raspberry Pi): run the command below on the server (for example over SSH) to read the code, approve the request with agent-controller-helper --pair-approve or the loopback approval page, then enter the code here.
+          </Text>
+          <PressableScale
+            onPress={() => void copyCommand()}
+            accessibilityLabel="Copy helper pairing command"
+          >
+            <View style={[styles.rowButton, { marginBottom: 4 }]}>
+              <Text style={[styles.rowButtonText, { fontSize: 12, flexShrink: 1 }]}>{codeCommand}</Text>
+              <Text style={styles.hint}>{copied ? "Copied" : "Copy"}</Text>
+            </View>
+          </PressableScale>
+          {localError || state.status === "error" ? (
+            <Text style={styles.error}>{localError ?? state.message}</Text>
+          ) : null}
+          {state.status === "pairing" || state.status === "discovering" ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <ActivityIndicator color={theme.textMuted} />
+              <Text style={styles.hint}>{state.message ?? "Waiting…"}</Text>
+            </View>
+          ) : null}
+          <PressableScale disabled={busy} onPress={() => void discover()} accessibilityLabel="Find nearby helper">
+            <View style={styles.rowButton}>
+              <Text style={styles.rowButtonText}>Find nearby helper</Text>
+              <Text style={styles.chevron}>›</Text>
+            </View>
+          </PressableScale>
+          <View style={styles.confirmActions}>
+            <PressableScale onPress={onClose} accessibilityLabel="Cancel add server">
+              <View style={[styles.actionInner, { backgroundColor: theme.badgeBg }]}>
+                <Text style={[styles.actionText, { color: theme.text }]}>Cancel</Text>
+              </View>
+            </PressableScale>
+            <PressableScale disabled={busy} onPress={submit} accessibilityLabel="Add server">
+              <View style={[styles.actionInner, { backgroundColor: actionFill(theme, theme.option), opacity: busy ? 0.6 : 1 }]}>
+                <Text style={[styles.actionText, { color: actionLabel(theme, actionFill(theme, theme.option)) }]}>
+                  {state.status === "pairing" ? "Waiting…" : "Add server"}
+                </Text>
               </View>
             </PressableScale>
           </View>
@@ -1001,18 +1507,16 @@ export function ManualConnectModal({
   styles: Styles
 }) {
   const [address, setAddress] = useState("")
-  const [port, setPort] = useState("38963")
   const [localError, setLocalError] = useState<string | null>(null)
+  const defaultPort = String(CONTRACT.bridge.defaultPort)
   const validate = (): string | null => {
-    if (!address.trim()) return "Enter the computer's address."
-    const value = Number(port)
-    if (!Number.isInteger(value) || value < 1 || value > 65535) return "Enter a port between 1 and 65535."
+    if (!normalizeServerHost(address)) return "Enter the computer's address."
     return null
   }
   const submit = () => {
     const problem = validate()
     setLocalError(problem)
-    if (!problem) onConnect(address.trim(), port)
+    if (!problem) onConnect(normalizeServerHost(address), defaultPort)
   }
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -1020,7 +1524,7 @@ export function ManualConnectModal({
         <View style={[styles.confirmCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <Text style={styles.confirmTitle}>Connect by address</Text>
           <Text style={styles.confirmMessage}>
-            Use this when the Mac is not discoverable over Bluetooth. Enter the address and port the helper shows.
+            Use this when the Mac is not discoverable over Bluetooth. Enter the address the helper shows.
           </Text>
           <Text style={styles.fieldLabel}>Address</Text>
           <TextInput
@@ -1034,17 +1538,6 @@ export function ManualConnectModal({
             placeholder="192.168.1.10"
             placeholderTextColor={theme.textMuted}
             accessibilityLabel="Address"
-          />
-          <Text style={styles.fieldLabel}>Port</Text>
-          <TextInput
-            style={styles.inputFull}
-            value={port}
-            onChangeText={setPort}
-            onBlur={() => setLocalError(validate())}
-            keyboardType="number-pad"
-            placeholder="38963"
-            placeholderTextColor={theme.textMuted}
-            accessibilityLabel="Port"
           />
           {error || localError ? <Text style={styles.error} accessibilityLiveRegion="polite">{error || localError}</Text> : null}
           <View style={styles.confirmActions}>
@@ -1068,6 +1561,7 @@ export function ManualConnectModal({
 export function PairingCodeModal({
   visible,
   error,
+  busy = false,
   onSubmit,
   onCancel,
   theme,
@@ -1075,6 +1569,7 @@ export function PairingCodeModal({
 }: {
   visible: boolean
   error?: string | null
+  busy?: boolean
   onSubmit: (code: string) => void
   onCancel: () => void
   theme: Theme
@@ -1083,8 +1578,9 @@ export function PairingCodeModal({
   const [code, setCode] = useState("")
   const [localError, setLocalError] = useState<string | null>(null)
   const submit = () => {
+    if (busy) return
     if (code.trim().length < 6) {
-      setLocalError("Enter the six-digit code shown on your Mac.")
+      setLocalError("Enter the six-digit code shown on the server.")
       return
     }
     setLocalError(null)
@@ -1096,12 +1592,13 @@ export function PairingCodeModal({
         <View style={[styles.confirmCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <Text style={styles.confirmTitle}>Enter the pairing code</Text>
           <Text style={styles.confirmMessage}>
-            Type the code shown on your Mac (open the informer helper menu) to finish pairing.
+            Type the code shown on this server. On a Mac it is in the informer helper menu; on a headless server run agent-controller-helper --pair-code over SSH.
           </Text>
           <TextInput
             style={styles.inputFull}
             value={code}
             onChangeText={setCode}
+            editable={!busy}
             keyboardType="number-pad"
             autoCapitalize="none"
             autoCorrect={false}
@@ -1111,6 +1608,17 @@ export function PairingCodeModal({
             placeholderTextColor={theme.textMuted}
             accessibilityLabel="Pairing code"
           />
+          {busy ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <ActivityIndicator color={theme.textMuted} />
+              <Text style={styles.hint}>Waiting for approval on the server…</Text>
+            </View>
+          ) : null}
+          {!busy ? (
+            <Text style={styles.fieldDescription}>
+              Approve the request on the server. On a headless server run agent-controller-helper --pair-approve over SSH (or use the loopback approval page).
+            </Text>
+          ) : null}
           {error || localError ? <Text style={styles.error} accessibilityLiveRegion="polite">{error || localError}</Text> : null}
           <View style={styles.confirmActions}>
             <PressableScale onPress={onCancel} accessibilityLabel="Cancel">
@@ -1118,9 +1626,9 @@ export function PairingCodeModal({
                 <Text style={[styles.actionText, { color: theme.text }]}>Cancel</Text>
               </View>
             </PressableScale>
-            <PressableScale onPress={submit} accessibilityLabel="Pair">
-              <View style={[styles.actionInner, { backgroundColor: actionFill(theme, theme.allow) }]}>
-                <Text style={[styles.actionText, { color: actionLabel(theme, actionFill(theme, theme.allow)) }]}>Pair</Text>
+            <PressableScale disabled={busy} onPress={submit} accessibilityLabel="Pair">
+              <View style={[styles.actionInner, { backgroundColor: actionFill(theme, theme.allow), opacity: busy ? 0.6 : 1 }]}>
+                <Text style={[styles.actionText, { color: actionLabel(theme, actionFill(theme, theme.allow)) }]}>{busy ? "Waiting…" : "Pair"}</Text>
               </View>
             </PressableScale>
           </View>
@@ -1141,6 +1649,48 @@ function MessageModal({
   theme: Theme
   styles: Styles
 }) {
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle")
+  const reduceMotion = useReducedMotion()
+  const pop = useRef(new Animated.Value(1)).current
+  const confirmationOpacity = useRef(new Animated.Value(0)).current
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current)
+    },
+    [],
+  )
+
+  const copyMessage = async () => {
+    try {
+      const result = await Clipboard.setStringAsync(text)
+      if (result === false) throw new Error("clipboard write failed")
+      setCopyState("copied")
+      if (!reduceMotion) {
+        pop.setValue(0.88)
+        confirmationOpacity.setValue(0)
+        Animated.parallel([
+          Animated.spring(pop, { toValue: 1, tension: 220, friction: 12, useNativeDriver: true }),
+          Animated.timing(confirmationOpacity, { toValue: 1, duration: DURATION.fast, easing: EASE.out, useNativeDriver: true }),
+        ]).start()
+      } else {
+        pop.setValue(1)
+        confirmationOpacity.setValue(1)
+      }
+      if (resetTimer.current) clearTimeout(resetTimer.current)
+      resetTimer.current = setTimeout(() => {
+        setCopyState("idle")
+        pop.setValue(1)
+        confirmationOpacity.setValue(0)
+      }, 1500)
+    } catch {
+      setCopyState("error")
+    }
+  }
+
+  const copied = copyState === "copied"
+  const copyFill = actionFill(theme, theme.option)
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.confirmBackdrop}>
@@ -1149,7 +1699,29 @@ function MessageModal({
           <ScrollView style={styles.messageScroll}>
             <LinkText text={text} style={styles.messageFull} styles={styles} />
           </ScrollView>
+          {copied ? (
+            <Animated.Text
+              accessibilityLiveRegion="polite"
+              style={[styles.copyStatus, { opacity: reduceMotion ? 1 : confirmationOpacity }]}
+            >
+              Copied to clipboard
+            </Animated.Text>
+          ) : null}
+          {copyState === "error" ? <Text style={styles.copyError}>Couldn't copy message.</Text> : null}
           <View style={styles.confirmActions}>
+            <PressableScale
+              onPress={() => void copyMessage()}
+              accessibilityLabel={copied ? "Message copied" : "Copy message"}
+            >
+              <Animated.View
+                style={[
+                  styles.copyAction,
+                  { backgroundColor: copyFill, transform: [{ scale: reduceMotion ? 1 : pop }] },
+                ]}
+              >
+                <Text style={[styles.actionText, { color: actionLabel(theme, copyFill) }]}>{copied ? "Copied" : "Copy"}</Text>
+              </Animated.View>
+            </PressableScale>
             <PressableScale onPress={onClose} accessibilityLabel="Close">
               <View style={[styles.actionInner, { backgroundColor: theme.badgeBg }]}>
                 <Text style={[styles.actionText, { color: theme.text }]}>Close</Text>
@@ -1235,6 +1807,7 @@ export function SessionCard({
   styles,
   onFieldFocus,
   onSendPrompt,
+  onLoadPromptOptions,
   onStop,
   onClose,
   onOpenSwitcher,
@@ -1249,6 +1822,7 @@ export function SessionCard({
   styles: Styles
   onFieldFocus?: (y: number, h: number) => void
   onSendPrompt?: (sessionID: string, text: string) => void
+  onLoadPromptOptions?: (sessionID: string) => Promise<PromptOptions>
   onStop?: (sessionID: string) => void
   onClose?: (sessionID: string) => void
   onOpenSwitcher?: (session: Session) => void
@@ -1318,7 +1892,7 @@ export function SessionCard({
       ) : null}
       {isClassicOS && session.cwd ? (
         <View style={styles.osAddressBar}>
-          <Text style={styles.osAddressIcon}>📁</Text>
+          <Ionicons name="folder" size={13} color={theme.textSecondary} testID="os-folder-icon" />
           <Text style={styles.osAddressText} numberOfLines={1}>
             {dirName(session.cwd)}
           </Text>
@@ -1398,6 +1972,7 @@ export function SessionCard({
             styles={styles}
             theme={theme}
             onFieldFocus={onFieldFocus}
+            loadPromptOptions={onLoadPromptOptions ? () => onLoadPromptOptions(session.id) : undefined}
           />
         ) : null}
       </View>

@@ -14,6 +14,15 @@ export const THEME_OPTION_KEY = "openisland.themeOption"
 export const LAST_HOST_KEY = "openisland.lastHost"
 export const LAST_PORT_KEY = "openisland.lastPort"
 export const DIAGNOSTIC_KEY = "openisland.diagnostics"
+export const SERVER_PROFILES_KEY = "openisland.serverProfiles.v1"
+export const ACTIVE_SERVER_KEY = "openisland.activeServer.v1"
+export const THEME_BY_HOST_KEY = "openisland.themeByHost.v1"
+export const SERVER_TOKEN_PREFIX = "openisland.serverToken."
+
+/** SecureStore keys may only contain letters, digits, dots, hyphens, and underscores. */
+export function serverTokenKey(id: string): string {
+  return `${SERVER_TOKEN_PREFIX}${id.replace(/[^A-Za-z0-9._-]/g, "_")}`
+}
 
 /** In-memory store used by tests and as a fallback. */
 export function memoryTokenStore(initial: string | null = null): TokenStore {

@@ -40,3 +40,22 @@ jest.mock("react-native-safe-area-context", () => {
     useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
   }
 })
+
+// Clipboard writes go to a jest mock so the message-copy action can be asserted.
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: jest.fn().mockResolvedValue(true),
+}))
+
+// Vector icons load native fonts; render a lightweight Text stand-in in tests.
+jest.mock("@expo/vector-icons", () => {
+  const React = require("react")
+  const { Text } = require("react-native")
+  return {
+    Ionicons: ({ name, size, color, testID }: { name: string; size?: number; color?: string; testID?: string }) =>
+      React.createElement(
+        Text,
+        { testID, accessibilityLabel: `icon ${name}`, style: { fontSize: size, color } },
+        "◆",
+      ),
+  }
+})

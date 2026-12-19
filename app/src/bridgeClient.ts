@@ -39,12 +39,19 @@ export function optionsUrl(base: string): string {
   return `${base}${CONTRACT.endpoints.options}`
 }
 
+export function promptOptionsUrl(base: string, sessionID?: string): string {
+  const url = `${base}${CONTRACT.endpoints.promptOptions}`
+  return sessionID ? `${url}?sessionID=${encodeURIComponent(sessionID)}` : url
+}
+
 export function switchUrl(base: string): string {
   return `${base}${CONTRACT.endpoints.switch}`
 }
 
-export type ModelRef = { providerID: string; id: string; variant?: string; name?: string }
+export type ModelRef = { providerID: string; id: string; variant?: string; name?: string; variants?: string[] }
 export type SessionOptions = { agents: string[]; models: ModelRef[] }
+export type PromptOption = { name: string; description?: string }
+export type PromptOptions = { commands: PromptOption[]; skills: PromptOption[]; agents: PromptOption[] }
 
 export function eventsUrl(base: string): string {
   return `${base}${CONTRACT.endpoints.events}`
@@ -216,6 +223,41 @@ export async function fetchOptions(base: string, token: string, fetchImpl: Fetch
   if (!res.ok) return { agents: [], models: [] }
   const body = (await res.json()) as { agents?: string[]; models?: ModelRef[] }
   return { agents: body.agents ?? [], models: body.models ?? [] }
+}
+
+function promptOptionList(value: unknown): PromptOption[] {
+  if (!Array.isArray(value)) return []
+  const items: PromptOption[] = []
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue
+    const raw = entry as { name?: unknown; description?: unknown }
+    const name = raw.name != null ? String(raw.name).trim() : ""
+    if (!name) continue
+    const item: PromptOption = { name }
+    if (raw.description != null) {
+      const description = String(raw.description).trim()
+      if (description) item.description = description
+    }
+    items.push(item)
+  }
+  return items
+}
+
+export async function fetchPromptOptions(
+  base: string,
+  token: string,
+  sessionID?: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<PromptOptions> {
+  const res = await fetchImpl(promptOptionsUrl(base, sessionID), { headers: authHeaders(token) })
+  if (res.status === 401) throw new Error("unauthorized")
+  if (!res.ok) throw new Error(`prompt-options ${res.status}`)
+  const body = (await res.json()) as { commands?: unknown; skills?: unknown; agents?: unknown }
+  return {
+    commands: promptOptionList(body.commands),
+    skills: promptOptionList(body.skills),
+    agents: promptOptionList(body.agents),
+  }
 }
 
 export async function postSwitch(

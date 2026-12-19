@@ -1,4 +1,4 @@
-import { ActivityModel } from "./activity.js"
+import { ActivityModel, normalizeModel } from "./activity.js"
 import { PairingManager } from "./pairing.js"
 import { ResolutionCoordinator } from "./resolution.js"
 import { createBridgeServer } from "./server.js"
@@ -7,6 +7,7 @@ import { configFromEnv } from "./contract.js"
 import { ShellOutputTracker } from "./shellOutput.js"
 import { buildFormAnswer, readService, replyToForm, replyToPermission } from "./serviceReply.js"
 import { superviseEventStream } from "./eventStream.js"
+import { pluginVersion } from "./version.js"
 import { appendFileSync } from "node:fs"
 
 // Diagnostics for the real-OpenCode integration; append-only and best-effort.
@@ -64,6 +65,7 @@ const HYDRATE_LIMIT = 20
 /** Build the bridge without an OpenCode context. Used by tests and by setup(). */
 export function buildBridge(options = {}) {
   const config = { ...configFromEnv(options.env || process.env), ...(options.config || {}) }
+  const version = options.pluginVersion || pluginVersion()
   const model = new ActivityModel()
   const doorbell = options.doorbell || createDoorbell(config.helperUrl)
   const pairing = new PairingManager({
@@ -81,6 +83,7 @@ export function buildBridge(options = {}) {
   const stopSessionRaw = options.stopSession || (async () => {})
   const closeSession = options.closeSession || (async () => {})
   const optionsProvider = options.optionsProvider || (async () => ({ agents: [], models: [] }))
+  const promptOptionsProvider = options.promptOptionsProvider || (async () => ({ commands: [], skills: [], agents: [] }))
   const switchSessionRaw = options.switchSession || (async () => {})
   // Apply the switch, then reflect it immediately (OpenCode reports the new
   // agent/model only on the next step event).
@@ -142,7 +145,9 @@ export function buildBridge(options = {}) {
     stopSession,
     closeSession,
     optionsProvider,
+    promptOptionsProvider,
     switchSession,
+    pluginVersion: version,
   })
 
   const listSessions = options.listSessions || defaultListSessions
@@ -179,7 +184,9 @@ export function buildBridge(options = {}) {
       existing.title = session.title || ""
       existing.cwd = directory
       existing.agent = session.agent || existing.agent
-      existing.model = session.model && session.model.id ? `${session.model.providerID}/${session.model.id}` : existing.model
+      if (session.model && (session.model.id || session.model.modelID)) {
+        existing.model = normalizeModel(session.model) || existing.model
+      }
       if (typeof session.cost === "number") existing.cost = session.cost
       existing.phase = session.time && session.time.idle ? "completed" : "running"
       existing.updatedAt = (session.time && session.time.updated) || Date.now()
@@ -269,7 +276,7 @@ export function buildBridge(options = {}) {
     return events
   }
 
-  return { config, model, pairing, resolution, server, doorbell, handleEvent, hydrate, shellOutput }
+  return { config, pluginVersion: version, model, pairing, resolution, server, doorbell, handleEvent, hydrate, shellOutput }
 }
 
 function makePermissionApplier(ctx) {
@@ -358,6 +365,44 @@ function asArray(value, keys) {
   return []
 }
 
+/**
+ * OpenCode exposes selectable reasoning-effort variants per model. The v2 API
+ * returns an array of `{ id, ... }` entries; tolerate string arrays and object maps.
+ */
+export function modelVariants(model) {
+  const raw = model && model.variants
+  const variants = []
+  const add = (candidate) => {
+    const value =
+      candidate && typeof candidate === "object"
+        ? candidate.id ?? candidate.variant ?? candidate.value ?? candidate.name
+        : candidate
+    if (value == null) return
+    const id = String(value).trim()
+    if (!id || variants.includes(id)) return
+    variants.push(id)
+  }
+  if (Array.isArray(raw)) {
+    for (const entry of raw) add(entry)
+  } else if (raw && typeof raw === "object") {
+    for (const key of Object.keys(raw)) add(key)
+  }
+  return variants
+}
+
+/** Map an OpenCode model object to the wire option shape. */
+export function modelOption(model) {
+  const variants = modelVariants(model)
+  const option = {
+    providerID: model.providerID || model.provider || "",
+    id: model.id || model.modelID || model.modelId || "",
+    name: model.name,
+    variant: model.variant,
+  }
+  if (variants.length > 0) option.variants = variants
+  return option
+}
+
 function makeOptionsApplier(ctx) {
   return async () => {
     const result = { agents: [], models: [] }
@@ -381,14 +426,7 @@ function makeOptionsApplier(ctx) {
     try {
       const raw = typeof ctx.model?.list === "function" ? await ctx.model.list() : null
       const models = asArray(raw, ["models", "items", "data"])
-      result.models = models
-        .map((m) => ({
-          providerID: m.providerID || m.provider || "",
-          id: m.id || m.modelID || m.modelId || "",
-          name: m.name,
-          variant: m.variant,
-        }))
-        .filter((m) => m.id)
+      result.models = models.map(modelOption).filter((m) => m.id)
       dbg("options.models", {
         kind: Array.isArray(raw) ? "array" : typeof raw,
         keys: raw && typeof raw === "object" ? Object.keys(raw).slice(0, 8) : [],
@@ -410,6 +448,50 @@ function makeSwitchApplier(ctx) {
   }
 }
 
+/** Compact an OpenCode catalog entry list to `{ name, description? }` items. */
+export function promptCatalog(raw, keys = ["data", "items"]) {
+  const list = asArray(raw, keys)
+  const seen = new Set()
+  const entries = []
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue
+    if (item.hidden === true) continue
+    const name = String(item.name ?? item.id ?? "").trim()
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    const entry = { name }
+    const description = item.description != null ? String(item.description).trim() : ""
+    if (description) entry.description = description
+    entries.push(entry)
+  }
+  return entries
+}
+
+/**
+ * Discover the phone's prompt-composition catalogs from OpenCode's local
+ * service. Each catalog is independent and compact: templates, skill bodies,
+ * and agent prompts are dropped, and project files are never listed.
+ */
+export function makePromptOptionsApplier(_ctx, fetchJSON = fetchServiceJSON) {
+  const load = async (path, keys) => {
+    try {
+      return promptCatalog(await fetchJSON(path), keys)
+    } catch {
+      return []
+    }
+  }
+  return async ({ sessionID } = {}) => {
+    dbg("promptOptions", { sessionID })
+    const [commands, skills, agents] = await Promise.all([
+      load("/api/command", ["data", "commands", "items"]),
+      load("/api/skill", ["data", "skills", "items"]),
+      load("/api/agent", ["data", "agents", "items"]),
+    ])
+    dbg("promptOptions.result", { commands: commands.length, skills: skills.length, agents: agents.length })
+    return { commands, skills, agents }
+  }
+}
+
 /**
  * OpenCode plugin entry. Starts the bridge once per process, subscribes to the
  * event stream, and returns a teardown. Fail-open: any startup failure leaves
@@ -425,6 +507,7 @@ export async function setup(ctx, options = {}) {
   const stopSession = options.stopSession || makeStopApplier(ctx)
   const closeSession = options.closeSession || makeCloseApplier(ctx)
   const optionsProvider = options.optionsProvider || makeOptionsApplier(ctx)
+  const promptOptionsProvider = options.promptOptionsProvider || makePromptOptionsApplier(ctx)
   const switchSession = options.switchSession || makeSwitchApplier(ctx)
   const getSessionInfo =
     options.getSessionInfo ||
@@ -436,7 +519,7 @@ export async function setup(ctx, options = {}) {
         cost: typeof info.cost === "number" ? info.cost : undefined,
       }
     })
-  const bridge = buildBridge({ ...options, applyPermission, applyQuestion, applyPrompt, startSession, stopSession, closeSession, optionsProvider, switchSession, getSessionInfo })
+  const bridge = buildBridge({ ...options, applyPermission, applyQuestion, applyPrompt, startSession, stopSession, closeSession, optionsProvider, promptOptionsProvider, switchSession, getSessionInfo })
   dbg("setup", { port: bridge.config.port, host: bridge.config.host })
 
   try {

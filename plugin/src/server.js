@@ -50,7 +50,7 @@ function parseJSON(text) {
 }
 
 // Minimal HTTP + SSE server for the LAN API. Only node:* modules are used.
-export function createBridgeServer({ port, host, pairing, model, resolution, keepaliveMs = 15000, sendPrompt, startSession, stopSession, closeSession, optionsProvider, switchSession }) {
+export function createBridgeServer({ port, host, pairing, model, resolution, keepaliveMs = 15000, sendPrompt, startSession, stopSession, closeSession, optionsProvider, promptOptionsProvider, switchSession, pluginVersion = "unknown" }) {
   const sseClients = new Set()
   let keepaliveTimer = null
   const pairFailures = new Map()
@@ -241,6 +241,22 @@ export function createBridgeServer({ port, host, pairing, model, resolution, kee
     }
   }
 
+  async function handlePromptOptions(_req, res, url) {
+    if (typeof promptOptionsProvider !== "function") return sendJSON(res, 409, { status: "unavailable" })
+    const sessionID = url.searchParams.get("sessionID") || undefined
+    try {
+      const options = (await promptOptionsProvider(sessionID ? { sessionID } : {})) || {}
+      return sendJSON(res, 200, {
+        status: "accepted",
+        commands: Array.isArray(options.commands) ? options.commands : [],
+        skills: Array.isArray(options.skills) ? options.skills : [],
+        agents: Array.isArray(options.agents) ? options.agents : [],
+      })
+    } catch (err) {
+      return sendJSON(res, 409, { status: "not_applied", reason: String((err && err.message) || "error") })
+    }
+  }
+
   async function handleSwitch(req, res) {
     const body = parseJSON(await readBody(req))
     const sessionID = String(body.sessionID || "")
@@ -278,11 +294,12 @@ export function createBridgeServer({ port, host, pairing, model, resolution, kee
 
     if (!authorized(req)) return sendJSON(res, 401, { error: "unauthorized" })
 
-    if (req.method === "GET" && path === "/state") return sendJSON(res, 200, model.snapshot())
+    if (req.method === "GET" && path === "/state") return sendJSON(res, 200, { ...model.snapshot(), pluginVersion })
     if (req.method === "GET" && path === "/status") {
       return sendJSON(res, 200, {
         connected: sseClients.size > 0,
         activeSessionCount: model.activeSessionCount(),
+        pluginVersion,
       })
     }
     if (req.method === "GET" && path === "/events") return openStream(req, res)
@@ -292,6 +309,7 @@ export function createBridgeServer({ port, host, pairing, model, resolution, kee
     if (req.method === "POST" && path === "/stop") return handleSessionAction(req, res, stopSession)
     if (req.method === "POST" && path === "/close") return handleSessionAction(req, res, closeSession)
     if (req.method === "GET" && path === "/options") return handleOptions(req, res)
+    if (req.method === "GET" && path === "/prompt-options") return handlePromptOptions(req, res, url)
     if (req.method === "POST" && path === "/switch") return handleSwitch(req, res)
     return sendJSON(res, 404, { error: "not found" })
   }
