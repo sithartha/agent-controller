@@ -63,13 +63,18 @@ agent,coding,developer,terminal,approval,remote,bluetooth,cli,devtool,liveactivi
 ## What's New (1.1.0)
 
 ```
-Connect to multiple OpenCode servers at once — for example a MacBook and a Raspberry Pi —
-and swipe between full dashboard pages. Each server keeps its own connection, theme
-(remembered by IP), sessions and plugin warning. Add a server from the main screen,
-rename it by tapping the server line, and see other servers' status and attention counts
-as theme-coloured chips. Headless servers can be paired over SSH with helper commands
-and a tap-to-copy pairing command. Also includes prompt composer pickers, model effort
-variants, message copy, live shell output, and a plugin update warning.
+What's New
+• Connect to multiple OpenCode servers at once and swipe between full dashboard pages — for example a MacBook and a Raspberry Pi.
+• Each server keeps its own connection, theme (remembered by IP), sessions and plugin warning.
+• Add servers from the main screen, rename any server by tapping its address line, and see all servers as theme-coloured chips with status dots and attention counts.
+• Pair headless servers over SSH with helper commands and a tap-to-copy pairing command.
+• Prompt composer / command and @ mention pickers, model effort variants, copy full agent messages, and live shell output.
+
+Fixed
+• Per-server pairing tokens now persist in Keychain across restarts and updates, so you no longer need to re-pair after every install.
+• Re-pairing an existing profile now shows the pairing dialog with a waiting state and clear errors; headless helper codes stay current after code rotation.
+• Fixed prompt input lag when text wraps onto additional lines.
+• Fixed server status and name refresh after rename, and BLE wake routing for multiple helpers.
 ```
 
 ## What's New (1.0.2)
@@ -122,7 +127,7 @@ Suggested set (light + dark are both fine; App Review only needs accurate screen
 
 ## Checklist before Submit for Review
 
-- [ ] Build `1.1.0 (29)` processed and selectable in the version's Build section
+- [ ] Build `1.1.0 (30)` processed and selectable in the version's Build section
 - [ ] Screenshots uploaded (6.9" iPhone at minimum)
 - [ ] Description, subtitle, keywords, promotional text filled
 - [ ] Support URL and Privacy Policy URL set

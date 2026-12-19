@@ -29,7 +29,7 @@ downloadable while review is pending. Full commands: `docs/release-ipa.md`.
 ## 1. Build
 
 - Left sidebar → **App Store** tab → the version **1.1.0** (create it if missing).
-- **Build** section → **Select a build** → choose the latest **1.1.0 (29)** build (wait if it is still processing).
+- **Build** section → **Select a build** → choose the latest **1.1.0 (30)** build (wait if it is still processing).
 - If asked about **Export Compliance / encryption**, answer **No** (the app uses only exempt
   encryption; `usesNonExemptEncryption` is already false).
 
@@ -90,14 +90,13 @@ downloadable while review is pending. Full commands: `docs/release-ipa.md`.
 
 ## 8. Version release
 
-- **Release option:** Manually release this version (recommended). You can also use Phased
-  Release after approval.
+- **Release option:** Automatically release this version after approval.
 
 ## 9. Submit
 
 - **Add for Review** → inspect the draft → **Submit for Review**.
 - Watch for reviewer messages under **App Review**; respond promptly.
-- After approval, use **Release This Version** (manual release).
+- After approval the version releases automatically.
 
 ## 10. Cross-platform helper (Linux / Windows)
 
